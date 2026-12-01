@@ -1,7 +1,7 @@
 requires 'perl', '5.036';
 requires 'Mojolicious', '9.30';
 requires 'DBI', '1.643';
-requires 'DBD::Pg', '3.16';
+requires 'DBD::Pg', '3.16.0';    # dotted version: '3.16' would mean 3.160
 requires 'Crypt::Argon2', '0.019';
 
 on test => sub {

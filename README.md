@@ -1,0 +1,166 @@
+# StockFlow
+
+Webalapú készlet- és rendeléskezelő ERP kis- és középvállalkozásoknak.
+**Perl 5 (Mojolicious) backend · PostgreSQL · Next.js frontend.**
+
+A StockFlow belső vállalatirányítási felület: termékek, több raktár készlete,
+vevői rendelések és üzleti partnerek központi kezelése. A teljes üzleti logika
+Perlben, PostgreSQL-tranzakciókra építve készül; a Next.js kizárólag a
+felhasználói felületért felel.
+
+> Portfólióprojekt. Minden adat fiktív.
+
+## Architektúra
+
+```
+Böngésző ──► Next.js (3000) ──/api/*──► Mojolicious API (3001) ──► PostgreSQL
+              UI, nincs üzleti logika     Controller → Service → Repository
+```
+
+- **Azonos origin:** a böngésző csak a Next.js-sel beszél, az `/api/*` kéréseket
+  a Next.js továbbítja a Perl API-nak. Így a session cookie first-party marad.
+- **Session:** aláírt, `HttpOnly`, `SameSite=Lax` cookie (élesben `Secure`),
+  Argon2id jelszó-hash.
+- **CSRF:** minden állapotmódosító kérésnek `X-CSRF-Token` fejlécben kell
+  visszaküldenie a sessionhöz kötött tokent; belépéskor a token rotálódik.
+- **Egységes hibaformátum** minden `/api` válaszban:
+  `{"error": {"code": "validation_failed", "message": "...", "details": {...}}}`
+- **Rétegek:** a Controller fogadja a HTTP-kérést, a Service tartalmazza az
+  üzleti szabályokat, a Repository paraméterezett SQL-t futtat (nincs ORM).
+  Az üzleti logika így a webes rétegtől függetlenül tesztelhető.
+
+## Adatbázis
+
+A séma sima SQL-migrációkból épül fel (`backend/migrations/NNN_*.sql`); minden
+migráció saját tranzakcióban fut, advisory lock védi a párhuzamos futtatástól.
+
+| Tábla                | Feladat                                                  |
+| -------------------- | -------------------------------------------------------- |
+| `users`              | Felhasználók és szerepkörök (admin / staff / viewer)     |
+| `categories`         | Termékkategóriák                                         |
+| `products`           | Termékek törzsadatai, archiválással                      |
+| `partners`           | Vevők és beszállítók                                     |
+| `warehouses`         | Raktárak                                                 |
+| `stock_balances`     | Aktuális és foglalt készlet termékenként és raktáranként |
+| `stock_movements`    | Fizikai készletmozgások, módosíthatatlan napló           |
+| `sales_orders`       | Vevői rendelések állapotgéppel                           |
+| `sales_order_items`  | Rendelési tételek                                        |
+| `stock_reservations` | Rendelésekhez tartozó készletfoglalások                  |
+| `audit_events`       | Felhasználói és üzleti események naplója                 |
+
+Az adatbázis maga is őrzi a legfontosabb szabályokat, nem csak az alkalmazás:
+
+- `CHECK (quantity_reserved <= quantity_on_hand)`: nem lehet túlfoglalni,
+  és a készlet nem mehet negatívba.
+- A `stock_movements` csak bővíthető: `UPDATE`/`DELETE` triggerrel tiltva,
+  hibát külön `correction` mozgás javít, ami hivatkozik az eredetire.
+- A mozgás előjele a típushoz kötött (bevételezés +, kiadás −), az áthelyezés
+  két lába közös `transfer_group` azonosítót kap.
+- Hivatkozott terméket idegen kulcs véd a fizikai törléstől (archiválás van).
+- Rendelési tételenként legfeljebb egy aktív foglalás (részleges egyedi index).
+- A tételsor összege generált oszlop (`quantity * unit_price`).
+
+A pénzösszegek `NUMERIC(14,2)` típusúak, és a JSON-ban stringként utaznak,
+így soha nem mennek át lebegőpontos kerekítésen.
+
+## Gyors indítás
+
+Előfeltételek: Perl 5.36+, PostgreSQL 16 (vagy Docker), Node.js 22.
+
+```bash
+# 1. Adatbázis (Dockerrel; vagy hozz létre kézzel stockflow és stockflow_test adatbázist)
+docker compose up -d postgres
+
+# 2. Backend
+cd backend
+cpanm --installdeps .          # Mojolicious, DBI, DBD::Pg, Crypt::Argon2, Test2::Suite
+export STOCKFLOW_DATABASE_URL=postgresql://stockflow:stockflow@localhost:5432/stockflow
+bin/stockflow migrate          # séma
+bin/stockflow seed --reset     # fiktív demóadatok
+bin/stockflow daemon -l http://127.0.0.1:3001
+
+# 3. Frontend (új terminálban)
+cd frontend
+npm install
+npm run dev                    # http://localhost:3000
+```
+
+### Demó felhasználók
+
+Jelszó mindegyikhez: `demo1234`
+
+| E-mail                       | Szerepkör   | Jogosultság                              |
+| ---------------------------- | ----------- | ---------------------------------------- |
+| `admin@stockflow.local`      | Admin       | Teljes hozzáférés                        |
+| `munkatars@stockflow.local`  | Munkatárs   | Termékek, készlet és rendelések kezelése |
+| `megtekinto@stockflow.local` | Megtekintő  | Kizárólag olvasás                        |
+
+A seed determinisztikus: 3 raktár (Budapest, Debrecen, Szeged), 23 termék,
+12 partner, ~90 napnyi rendelési előzmény minden állapotban, raktárközi
+áthelyezés és egy sztornózott hibás bevételezés. Betöltés előtt ellenőrzi,
+hogy a készletnapló összege raktáranként egyezik az aktuális készlettel.
+
+## API (eddig elkészült)
+
+| Metódus | Végpont               | Jogosultság | Leírás                             |
+| ------- | --------------------- | ----------- | ---------------------------------- |
+| GET     | `/api/v1/health`      | nyilvános   | API és adatbázis állapota          |
+| GET     | `/api/v1/auth/csrf`   | nyilvános   | CSRF-token a sessionhöz            |
+| POST    | `/api/v1/auth/login`  | nyilvános   | Belépés (e-mail + jelszó)          |
+| POST    | `/api/v1/auth/logout` | nyilvános   | Kilépés                            |
+| GET     | `/api/v1/auth/me`     | viewer+     | A bejelentkezett felhasználó       |
+
+## Tesztek
+
+A backendtesztek valódi PostgreSQL-adatbázison futnak (Test2 + Test::Mojo).
+A tesztadatbázist minden tesztfájl nulláról újraépíti, tehát **dedikált,
+eldobható adatbázist** adj meg:
+
+```bash
+cd backend
+export STOCKFLOW_TEST_DATABASE_URL=postgresql://stockflow:stockflow@localhost:5432/stockflow_test
+prove -l -r t
+```
+
+A GitHub Actions minden pushnál lefuttatja a backendteszteket egy PostgreSQL
+service konténerrel, valamint a frontend lintet és buildet.
+
+## Projektstruktúra
+
+```
+stockflow/
+├── backend/
+│   ├── bin/stockflow              # Mojolicious belépési pont (daemon, migrate, seed)
+│   ├── lib/StockFlow/
+│   │   ├── App.pm                 # routing, session, hibakezelés
+│   │   ├── Database.pm            # DBI-wrapper, tranzakciókezelés
+│   │   ├── Migrator.pm            # SQL-migrációk futtatása
+│   │   ├── Seed.pm                # determinisztikus demóadatok
+│   │   ├── Error.pm               # HTTP-státusszal ellátott üzleti hibák
+│   │   ├── Command/               # migrate, seed parancsok
+│   │   ├── Controller/            # HTTP-réteg
+│   │   ├── Service/               # üzleti szabályok
+│   │   └── Repository/            # SQL
+│   ├── migrations/                # 001_users.sql … 005_audit_events.sql
+│   └── t/                         # Test2 + Test::Mojo tesztek
+├── frontend/
+│   └── src/
+│       ├── app/                   # Next.js App Router oldalak
+│       ├── components/{ui,layout} # shadcn/ui komponensek, alkalmazáskeret
+│       ├── lib/api/               # API-kliens (CSRF-kezeléssel)
+│       └── types/                 # API-típusok
+└── .github/workflows/ci.yml
+```
+
+## Ütemterv
+
+**V1 – Portfolio MVP**
+
+- [x] Projektalapok: monorepo, Perl API-váz, SQL-séma, seed, Next.js shell, CI
+- [ ] Termékek és partnerek: CRUD, archiválás, kereshető táblázatok, űrlapok
+- [ ] Raktárkezelés: bevételezés, raktárközi áthelyezés, mozgásnapló
+- [ ] Rendeléskezelés: állapotgép, készletfoglalás `SELECT … FOR UPDATE` zárolással
+- [ ] Dashboard és tesztek: KPI-k, értékesítési grafikon, kimutatások, párhuzamossági teszt
+
+**V2 – Haladó funkciók:** szerepkörök finomítása, részletes audit, CSV import/export,
+beszállítói rendelések, összetettebb SQL-kimutatások.

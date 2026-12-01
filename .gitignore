@@ -1,0 +1,24 @@
+# Node / Next.js
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# Perl
+/backend/local/
+/backend/blib/
+/backend/_build/
+*.bak
+/backend/log/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

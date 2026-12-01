@@ -1,0 +1,61 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+
+import { api, ApiError, setCsrfToken } from "@/lib/api/client";
+import type { User } from "@/types/api";
+
+interface AuthState {
+  user: User | null;
+  loading: boolean;
+  login: (email: string, password: string) => Promise<User>;
+  logout: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthState | null>(null);
+
+// The session itself is an HttpOnly cookie issued by the Perl backend; the
+// frontend only asks "who am I?" and never sees credentials or tokens.
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    api
+      .get<{ user: User }>("/auth/me")
+      .then((res) => setUser(res.user))
+      .catch((err) => {
+        if (!(err instanceof ApiError && err.status === 401)) console.error(err);
+        setUser(null);
+      })
+      .finally(() => setLoading(false));
+  }, []);
+
+  const login = useCallback(async (email: string, password: string) => {
+    const res = await api.post<{ user: User; csrf_token: string }>("/auth/login", { email, password });
+    setCsrfToken(res.csrf_token);
+    setUser(res.user);
+    return res.user;
+  }, []);
+
+  const logout = useCallback(async () => {
+    await api.post("/auth/logout");
+    setCsrfToken(null);
+    setUser(null);
+  }, []);
+
+  const value = useMemo(() => ({ user, loading, login, logout }), [user, loading, login, logout]);
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error("useAuth must be used inside <AuthProvider>");
+  return ctx;
+}
+
+export const ROLE_LABELS: Record<User["role"], string> = {
+  admin: "Adminisztrátor",
+  staff: "Munkatárs",
+  viewer: "Megtekintő",
+};

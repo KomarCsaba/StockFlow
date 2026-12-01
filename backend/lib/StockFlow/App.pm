@@ -1,0 +1,132 @@
+package StockFlow::App;
+use Mojo::Base 'Mojolicious', -signatures;
+
+use Mojo::File qw(curfile);
+use Scalar::Util qw(blessed);
+use StockFlow::Database;
+use StockFlow::Error;
+use StockFlow::Repository::AuditRepository;
+use StockFlow::Repository::UserRepository;
+use StockFlow::Service::AuthService;
+
+our $VERSION = '0.1.0';
+
+sub startup ($self) {
+  $self->_configure;
+  $self->_register_helpers;
+  $self->_register_error_rendering;
+  $self->_register_routes;
+  push @{$self->commands->namespaces}, 'StockFlow::Command';
+}
+
+sub _configure ($self) {
+  my %config = (
+    database_url   => $ENV{STOCKFLOW_DATABASE_URL}
+      // 'postgresql://stockflow:stockflow@localhost:5432/stockflow',
+    secret         => $ENV{STOCKFLOW_SECRET},
+    secure_cookies => $ENV{STOCKFLOW_SECURE_COOKIES} // ($self->mode eq 'production' ? 1 : 0),
+    migrations_dir => $ENV{STOCKFLOW_MIGRATIONS_DIR}
+      // curfile->dirname->dirname->sibling('migrations')->to_string,
+  );
+
+  if (!$config{secret}) {
+    die "STOCKFLOW_SECRET must be set in production\n" if $self->mode eq 'production';
+    $config{secret} = 'stockflow-development-secret-change-me';
+  }
+  $self->config(\%config);
+  $self->secrets([$config{secret}]);
+
+  my $sessions = $self->sessions;
+  $sessions->cookie_name('stockflow_session');
+  $sessions->default_expiration(8 * 3600);
+  $sessions->samesite('Lax');
+  $sessions->secure($config{secure_cookies} ? 1 : 0);
+  # HttpOnly is always on for Mojolicious session cookies.
+}
+
+sub _register_helpers ($self) {
+  my $db = StockFlow::Database->from_url($self->config->{database_url});
+  $self->helper(db => sub { $db });
+
+  $self->helper('repo.users' => sub ($c) { StockFlow::Repository::UserRepository->new(db => $c->db) });
+  $self->helper('repo.audit' => sub ($c) { StockFlow::Repository::AuditRepository->new(db => $c->db) });
+
+  my $auth;
+  $self->helper('service.auth' => sub ($c) {
+    $auth //= StockFlow::Service::AuthService->new(users => $c->repo->users, audit => $c->repo->audit);
+  });
+
+  # Parsed JSON request body; anything but a JSON object is a 400.
+  $self->helper(json_body => sub ($c) {
+    my $body = $c->req->json;
+    StockFlow::Error->bad_request('Request body must be a JSON object')
+      unless ref $body eq 'HASH';
+    return $body;
+  });
+
+  $self->helper(current_user => sub ($c) { $c->stash('stockflow.user') });
+
+  $self->helper(audit => sub ($c, %event) {
+    my $user = $c->current_user;
+    $c->repo->audit->record(
+      user_id    => $user ? $user->{id} : undef,
+      ip_address => $c->tx->remote_address,
+      %event
+    );
+  });
+}
+
+# Every error under /api is answered with the same JSON envelope:
+#   { "error": { "code": "...", "message": "...", "details": {...} } }
+sub _register_error_rendering ($self) {
+  $self->hook(before_render => sub ($c, $args) {
+    my $template = $args->{template} // return;
+    return unless $c->req->url->path->to_string =~ m{^/api(?:/|$)};
+
+    if ($template =~ /^not_found/) {
+      $args->{status} = 404;
+      $args->{json}   = {error => {code => 'not_found', message => 'Endpoint not found'}};
+      return;
+    }
+    return unless $template =~ /^exception/;
+
+    my $e = $c->stash('exception');
+    if (blessed $e && $e->isa('StockFlow::Error')) {
+      $args->{status} = $e->status;
+      $args->{json}   = $e->to_json_body;
+    }
+    else {
+      # Unexpected failure: log the detail, never leak it to the client.
+      $c->app->log->error("Unhandled API exception: $e");
+      $args->{status} = 500;
+      $args->{json}   = {error => {code => 'internal_error', message => 'Internal server error'}};
+    }
+  });
+}
+
+sub _register_routes ($self) {
+  my $r = $self->routes;
+  $r->namespaces(['StockFlow::Controller']);
+
+  my $api = $r->any('/api/v1')->under('/')->to('security#csrf_protect');
+
+  # Public endpoints
+  $api->get('/health')->to('health#show');
+  $api->get('/auth/csrf')->to('auth#csrf');
+  $api->post('/auth/login')->to('auth#login');
+  $api->post('/auth/logout')->to('auth#logout');
+
+  # Any signed-in user (read access)
+  my $user = $api->under('/')->to('security#require_role', min_role => 'viewer');
+  $user->get('/auth/me')->to('auth#me');
+
+  # Staff and admins (write access); module routes are added in later steps
+  my $staff = $api->under('/')->to('security#require_role', min_role => 'staff');
+
+  # Unknown API paths get a JSON 404 instead of an HTML page
+  $api->any('/*whatever')->to(cb => sub ($c) {
+    $c->render(status => 404, json => {error => {code => 'not_found', message => 'Endpoint not found'}});
+  });
+}
+
+1;

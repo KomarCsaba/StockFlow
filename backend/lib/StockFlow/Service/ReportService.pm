@@ -1,6 +1,7 @@
 package StockFlow::Service::ReportService;
 use Mojo::Base -base, -signatures;
 
+use Math::BigFloat;
 use Time::Piece;
 use Time::Seconds qw(ONE_DAY);
 
@@ -24,15 +25,12 @@ sub dashboard ($self, $input) {
 
   my $sales = $self->reports->sales_totals($from, $to);
   my $prev  = $self->reports->sales_totals($prev_from, $prev_to);
-  my $stock = $self->reports->stock_by_warehouse;
-  my $value = 0;
-  $value += $_->{stock_value} for @$stock;
 
   return {
     period => {days => 0 + $q->{days}, date_from => $from, date_to => $to},
     kpis   => {
       %{$self->reports->product_counts},
-      stock_value     => sprintf('%.2f', $value),
+      stock_value     => $self->reports->stock_totals->{stock_value},
       open_orders     => $self->reports->open_orders,
       low_stock_count => $self->reports->low_stock_count,
       revenue         => $sales->{revenue},
@@ -51,7 +49,6 @@ sub sales ($self, $input) {
 
   my $totals = $self->reports->sales_totals($from, $to, %f);
   my $prev   = $self->reports->sales_totals($prev_from, $prev_to, %f);
-  $_->{average_order} = $_->{orders} ? sprintf('%.2f', $_->{revenue} / $_->{orders}) : '0.00' for $totals, $prev;
 
   # Daily bars stay readable up to about three months; beyond that, monthly.
   my $bucket = $days > 92 ? 'month' : 'day';
@@ -94,21 +91,23 @@ sub _period ($self, $input) {
 }
 
 sub inventory ($self) {
-  my $wh = $self->reports->stock_by_warehouse;
-  my ($value, $on_hand, $reserved) = (0, 0, 0);
-  for (@$wh) { $value += $_->{stock_value}; $on_hand += $_->{quantity_on_hand}; $reserved += $_->{quantity_reserved} }
   return {
-    totals       => {stock_value => sprintf('%.2f', $value), quantity_on_hand => $on_hand, quantity_reserved => $reserved},
-    by_warehouse => $wh,
+    totals       => $self->reports->stock_totals,
+    by_warehouse => $self->reports->stock_by_warehouse,
     by_category  => $self->reports->stock_by_category,
-    low_stock    => $self->reports->low_stock(100),
+    low_stock    => $self->reports->low_stock,
   };
 }
 
-# Percent change rounded to one decimal; undef when there is no base.
+sub low_stock_all ($self) { $self->reports->low_stock }
+
+# Percent change, rounded half up to one decimal; undef when there is no
+# base. Money arrives as decimal strings, so the arithmetic is decimal too.
 sub _change ($now, $before) {
-  return undef unless $before && $before != 0;
-  return 0 + sprintf('%.1f', ($now - $before) / $before * 100);
+  my $base = Math::BigFloat->new($before // 0);
+  return undef if $base->is_zero;
+  my $pct = Math::BigFloat->new($now)->bsub($base)->bmul(100)->bdiv($base, 20);
+  return 0 + $pct->bfround(-1, 'common')->bstr;
 }
 
 sub _date ($s, $field) {

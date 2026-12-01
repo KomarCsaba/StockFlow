@@ -44,6 +44,7 @@ sub sales_totals ($self, $from, $to, %f) {
   return $self->db->select_one(qq{
     SELECT COALESCE(sum(o.total_amount), 0)::numeric(14,2) AS revenue,
            count(*)::int AS orders,
+           COALESCE(round(sum(o.total_amount) / NULLIF(count(*), 0), 2), 0)::numeric(14,2) AS average_order,
            COALESCE(sum((SELECT sum(i.quantity) FROM sales_order_items i WHERE i.order_id = o.id)), 0)::int AS units
       FROM sales_orders o
      WHERE o.status = 'fulfilled'
@@ -124,6 +125,17 @@ sub stock_by_warehouse ($self) {
      GROUP BY w.id ORDER BY w.code});
 }
 
+# Totals over active warehouses, summed as NUMERIC in the database.
+sub stock_totals ($self) {
+  return $self->db->select_one(q{
+    SELECT COALESCE(sum(b.quantity_on_hand * p.purchase_price), 0)::numeric(14,2) AS stock_value,
+           COALESCE(sum(b.quantity_on_hand), 0)::int  AS quantity_on_hand,
+           COALESCE(sum(b.quantity_reserved), 0)::int AS quantity_reserved
+      FROM stock_balances b
+      JOIN warehouses w ON w.id = b.warehouse_id AND w.is_active
+      JOIN products p   ON p.id = b.product_id});
+}
+
 sub stock_by_category ($self) {
   return $self->db->select_all(q{
     SELECT COALESCE(c.name, 'Kategória nélkül') AS name,
@@ -138,7 +150,8 @@ sub stock_by_category ($self) {
 }
 
 # Most urgent first: out of stock, then by how far below the reorder level.
-sub low_stock ($self, $limit = 100) {
+# $limit undef = every product (LIMIT NULL means no limit in PostgreSQL).
+sub low_stock ($self, $limit = undef) {
   return $self->db->select_all(q{
     SELECT p.id, p.sku, p.name, p.unit, p.reorder_level,
            COALESCE(s.on_hand, 0)::int AS quantity_on_hand,

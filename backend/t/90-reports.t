@@ -99,7 +99,7 @@ subtest 'CSV exports' => sub {
   $t->get_ok('/api/v1/reports/sales/export')->status_is(200)
     ->content_type_is('text/csv; charset=UTF-8')->header_like('Content-Disposition' => qr/attachment; filename="ertekesites_/);
   my $csv = Mojo::Util::decode('UTF-8', $t->tx->res->body);
-  like $csv, qr/^\x{FEFF}Cikkszám;Termék;Kategória;Eladott mennyiség;Bevétel \(Ft\)\r\n/, 'BOM + Hungarian header';
+  like $csv, qr/^\x{FEFF}"Cikkszám";"Termék";"Kategória";"Eladott mennyiség";"Bevétel \(Ft\)"\r\n/, 'BOM + Hungarian header';
   my @lines = split /\r\n/, $csv;
   my $sold = $t->get_ok('/api/v1/reports/sales')->tx->res->json('/data/top_products');
   ok @lines - 1 >= @$sold, 'every product sold, not just the top 10';
@@ -114,6 +114,49 @@ subtest 'CSV exports' => sub {
   $db->execute(q{UPDATE products SET is_archived = false, archived_at = NULL, reorder_level = 1000 WHERE sku = 'ACC-023'});
   $t->get_ok('/api/v1/reports/low-stock/export')->status_is(200)
     ->content_like(qr/;"'=HYPERLINK\(""x""\)";/, 'quoted and prefixed');
+
+  # No row cap: 150 products below their reorder level are all exported.
+  my $cat = $db->select_value('SELECT id FROM categories LIMIT 1');
+  $db->execute(q{INSERT INTO products (sku, name, category_id, reorder_level)
+                 SELECT 'BULK-' || lpad(g::text, 3, '0'), 'Tömeges teszttermék ' || g, ?, 5
+                   FROM generate_series(1, 150) g}, $cat);
+  my $expected = $t->get_ok('/api/v1/dashboard')->tx->res->json('/data/kpis/low_stock_count');
+  ok $expected > 150, 'more than 150 low-stock products';
+  $t->get_ok('/api/v1/reports/low-stock/export')->status_is(200);
+  is scalar(split /\r\n/, $t->tx->res->body) - 1, $expected, 'every low-stock product is exported';
+  $t->get_ok('/api/v1/reports/inventory')->status_is(200);
+  is scalar @{$t->tx->res->json('/data/low_stock')}, $expected, 'and listed in the report';
+};
+
+subtest 'decimal precision' => sub {
+  # 0.1 + 0.2 style sums: prices that drift in binary floating point.
+  my $cat = $db->select_value('SELECT id FROM categories LIMIT 1');
+  my $wh  = $db->select_value(q{SELECT id FROM warehouses WHERE code = 'SZE'});
+  my @ids;
+  for my $i (1 .. 3) {
+    my $id = $db->select_value(q{INSERT INTO products (sku, name, category_id, purchase_price)
+                                 VALUES (?, 'Pontossági teszt', ?, ?) RETURNING id}, "PREC-$i", $cat, '0.10');
+    $db->execute(q{INSERT INTO stock_balances (product_id, warehouse_id, quantity_on_hand) VALUES (?, ?, 1)}, $id, $wh);
+    $db->execute(q{INSERT INTO stock_movements (product_id, warehouse_id, movement_type, quantity, reason, created_by)
+                   VALUES (?, ?, 'receipt', 1, 'teszt', (SELECT id FROM users LIMIT 1))}, $id, $wh);
+  }
+  my $sql_total = $db->select_value(q{
+    SELECT sum(b.quantity_on_hand * p.purchase_price)::numeric(14,2)
+      FROM stock_balances b JOIN products p ON p.id = b.product_id
+      JOIN warehouses w ON w.id = b.warehouse_id WHERE w.is_active});
+  $t->get_ok('/api/v1/reports/inventory')->status_is(200)->json_is('/data/totals/stock_value' => $sql_total);
+  $t->get_ok('/api/v1/dashboard')->status_is(200)->json_is('/data/kpis/stock_value' => $sql_total);
+  like $sql_total, qr/^\d+\.\d{2}\z/, 'two decimals, as a string';
+
+  # Average order value: rounded in NUMERIC, not via floating point.
+  my $r = $t->get_ok('/api/v1/reports/sales')->tx->res->json('/data/totals');
+  is $r->{average_order}, $db->select_value('SELECT round(?::numeric / ?, 2)::numeric(14,2)', $r->{revenue}, $r->{orders});
+
+  require StockFlow::Service::ReportService;
+  is StockFlow::Service::ReportService::_change('110.00', '100.00'), 10, 'change in percent';
+  is StockFlow::Service::ReportService::_change('100.05', '100.00'), 0.1, 'rounds half up (0.05% -> 0.1)';
+  is StockFlow::Service::ReportService::_change('1.00', '3.00'), -66.7;
+  is StockFlow::Service::ReportService::_change('5.00', '0.00'), undef, 'no base';
 };
 
 done_testing;

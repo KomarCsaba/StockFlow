@@ -1,7 +1,8 @@
 package StockFlow::Seed;
 use Mojo::Base -base, -signatures;
 
-use List::Util qw(sum0 min);
+use List::Util qw(min);
+use Math::BigFloat;
 use StockFlow::Password qw(hash_password);
 
 # Loads a deterministic, fictional demo data set: users, catalogue,
@@ -305,7 +306,9 @@ sub _insert_orders ($self, $ids, $plan) {
     my $number = sprintf 'ORD-2026-%03d', ++$n;
     my $status = $o->{status};
     my $age    = $o->{age_min};
-    my $total  = sum0 map { $_->{qty} * $_->{price} } @{$o->{lines}};
+    # Decimal arithmetic, like the database's NUMERIC line totals.
+    my $total = Math::BigFloat->new(0);
+    $total->badd(Math::BigFloat->new($_->{price})->bmul($_->{qty})) for @{$o->{lines}};
     my $confirm_age = $age - 120;
     my $close_age   = $status eq 'fulfilled' ? $age - 1440 : $age - 300;
 
@@ -320,7 +323,7 @@ sub _insert_orders ($self, $ids, $plan) {
                 now() - make_interval(mins => ?), now() - make_interval(mins => ?))
         RETURNING id},
       $number, $ids->{partner}{$o->{customer}}, $ids->{warehouse}{$o->{warehouse}}, $status,
-      $o->{notes}, $total, $ids->{user}{staff},
+      $o->{notes}, $total->bfround(-2)->bstr, $ids->{user}{staff},
       ($status ne 'draft' && !($status eq 'cancelled' && !$o->{was_confirmed})) ? 1 : 0, $confirm_age,
       ($status eq 'fulfilled' ? 1 : 0), $close_age,
       ($status eq 'cancelled' ? 1 : 0), $close_age,

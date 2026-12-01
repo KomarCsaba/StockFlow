@@ -41,18 +41,21 @@ sub stock ($self, $warehouse_id, %f) {
   my $sort = $STOCK_SORTABLE{$f{sort} // 'sku'} // 'p.sku';
   my $dir  = ($f{order} // 'asc') eq 'desc' ? 'DESC' : 'ASC';
 
+  my $from = 'FROM products p
+       LEFT JOIN stock_balances b ON b.product_id = p.id AND b.warehouse_id = ?
+      WHERE ' . join(' AND ', @where);
   my $rows = $self->db->select_all(
     'SELECT p.id AS product_id, p.sku, p.name, p.unit, p.reorder_level, p.purchase_price,
             COALESCE(b.quantity_on_hand, 0)  AS quantity_on_hand,
             COALESCE(b.quantity_reserved, 0) AS quantity_reserved,
             COALESCE(b.quantity_on_hand - b.quantity_reserved, 0) AS quantity_available,
             count(*) OVER () AS total_count
-       FROM products p
-       LEFT JOIN stock_balances b ON b.product_id = p.id AND b.warehouse_id = ?
-      WHERE ' . join(' AND ', @where) . "
+       ' . $from . "
       ORDER BY $sort $dir, p.id LIMIT ? OFFSET ?",
     @bind, $f{limit} // 50, $f{offset} // 0);
-  my $total = @$rows ? $rows->[0]{total_count} : 0;
+  # The window count only exists on returned rows; a page past the end
+  # still needs the real total so the client can step back.
+  my $total = @$rows ? $rows->[0]{total_count} : $self->db->select_value("SELECT count(*) $from", @bind);
   delete $_->{total_count} for @$rows;
   return ($rows, 0 + $total);
 }

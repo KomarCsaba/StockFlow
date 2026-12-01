@@ -196,8 +196,14 @@ A rendezhető oszlopok fehérlistán vannak, a keresőszó `LIKE`-helyettesítő
   azonos hosszú időszakot, a százalékos változást és az átlagos rendelésértéket a Perl réteg
   számolja; 92 napnál hosszabb időszak havi bontást kap. Készletérték = fizikai készlet ×
   beszerzési ár. Alacsony készlet = aktív termék, amelynek összes szabad készlete legfeljebb a
-  rendelési szint. A CSV pontosvesszővel tagolt, BOM-os UTF-8 (magyar Excelben is jól nyílik),
-  és a `=`, `+`, `-`, `@` kezdetű cellák nem futhatnak képletként.
+  rendelési szint. A pénzösszegeket mindenhol az adatbázis `NUMERIC` típusa vagy
+  `Math::BigFloat` összegzi, lebegőpontos aritmetika nincs a pénzügyi számításokban.
+- **CSV-export (`StockFlow::CSV`):** pontosvesszővel tagolt, BOM-os UTF-8 (magyar Excelben is
+  jól nyílik), sorszám-korlát nélkül. Képletinjekció ellen: típusos oszlopok (a szám oszlop csak
+  tiszta decimális számot fogad), minden szöveges cella idézőjelben, és aposztróf kerül azok elé,
+  amelyek első nem üres karaktere `=`, `+`, `-`, `@` (vagy ezek teljes szélességű változata),
+  illetve vezérlőkarakterrel (tab, CR, LF) kezdődnek.
+- **Lapozás:** tartományon kívüli oldalnál a lista üres, de a `meta.total` a valódi találatszám.
 - Minden írás `SELECT … FOR UPDATE` zárolással, tranzakcióban fut, és auditnaplóba kerül
   (módosításnál a régi és az új értékkel).
 
@@ -256,3 +262,7 @@ stockflow/
 
 **V2 – Haladó funkciók:** szerepkörök finomítása, részletes audit, CSV import/export,
 beszállítói rendelések, összetettebb SQL-kimutatások.
+
+## Licenc
+
+[MIT](LICENSE)

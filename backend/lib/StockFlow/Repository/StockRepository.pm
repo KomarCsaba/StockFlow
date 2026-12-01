@@ -106,7 +106,10 @@ sub search_movements ($self, %f) {
       ORDER BY m.created_at DESC, m.id DESC
       LIMIT ? OFFSET ?",
     @bind, $f{limit} // 50, $f{offset} // 0);
-  my $total = @$rows ? $rows->[0]{total_count} : 0;
+  # The window count only exists on returned rows; a page past the end
+  # still needs the real total so the client can step back.
+  my $total = @$rows ? $rows->[0]{total_count} : $self->db->select_value(
+    "SELECT count(*) FROM stock_movements m JOIN products p ON p.id = m.product_id $where", @bind);
   delete $_->{total_count} for @$rows;
   return ($rows, 0 + $total);
 }

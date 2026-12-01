@@ -10,6 +10,7 @@ use StockFlow::Repository::CategoryRepository;
 use StockFlow::Repository::OrderRepository;
 use StockFlow::Repository::PartnerRepository;
 use StockFlow::Repository::ProductRepository;
+use StockFlow::Repository::ReportRepository;
 use StockFlow::Repository::StockRepository;
 use StockFlow::Repository::WarehouseRepository;
 use StockFlow::Repository::UserRepository;
@@ -18,6 +19,7 @@ use StockFlow::Service::InventoryService;
 use StockFlow::Service::OrderService;
 use StockFlow::Service::PartnerService;
 use StockFlow::Service::ProductService;
+use StockFlow::Service::ReportService;
 
 our $VERSION = '0.1.0';
 
@@ -84,6 +86,10 @@ sub _register_helpers ($self) {
   $self->helper('service.orders' => sub ($c) {
     StockFlow::Service::OrderService->new(db => $c->db, orders => $c->repo->orders,
       stock => $c->repo->stock, audit => $c->repo->audit);
+  });
+
+  $self->helper('service.reports' => sub ($c) {
+    StockFlow::Service::ReportService->new(reports => StockFlow::Repository::ReportRepository->new(db => $c->db));
   });
 
   $self->helper('service.partners' => sub ($c) {
@@ -169,6 +175,11 @@ sub _register_routes ($self) {
   $user->get('/partners')->to('partner#list');
   $user->get('/partners/<id:num>')->to('partner#show');
   $user->get('/orders')->to('order#list');
+  $user->get('/dashboard')->to('report#dashboard');
+  $user->get('/reports/sales')->to('report#sales');
+  $user->get('/reports/inventory')->to('report#inventory');
+  $user->get('/reports/sales/export')->to('report#sales_csv');
+  $user->get('/reports/low-stock/export')->to('report#low_stock_csv');
   $user->get('/orders/<id:num>')->to('order#show');
 
   # Staff and admins (write access)

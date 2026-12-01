@@ -10,6 +10,14 @@ felhasználói felületért felel.
 
 > Portfólióprojekt. Minden adat fiktív.
 
+![Dashboard](docs/screenshots/dashboard.png)
+
+| Rendelések | Rendelés részletei |
+| --- | --- |
+| ![Rendelések](docs/screenshots/orders.png) | ![Teljesített rendelés előzményekkel](docs/screenshots/order-detail.png) |
+| **Raktárak** | **Kimutatások** |
+| ![Raktárak](docs/screenshots/warehouses.png) | ![Kimutatások](docs/screenshots/reports.png) |
+
 ## Architektúra
 
 ```
@@ -141,6 +149,11 @@ hogy a készletnapló összege raktáranként egyezik az aktuális készlettel.
 | POST    | `/api/v1/orders/:id/fulfil` | staff+ | Teljesítés: a lefoglalt készlet kiadása |
 | POST    | `/api/v1/orders/:id/cancel` | staff+ | Visszavonás, a foglalások felszabadítása |
 | DELETE  | `/api/v1/orders/:id`  | staff+      | Piszkozat törlése |
+| GET     | `/api/v1/dashboard?days=7\|30\|90` | viewer+ | KPI-k, napi bevétel, legutóbbi rendelések, alacsony készlet |
+| GET     | `/api/v1/reports/sales` | viewer+   | Értékesítés időszakra (`date_from`, `date_to` vagy `days`, `warehouse_id`), összevetés az előző időszakkal, toplisták |
+| GET     | `/api/v1/reports/inventory` | viewer+ | Készletérték raktáranként és kategóriánként, alacsony készletű termékek |
+| GET     | `/api/v1/reports/sales/export` | viewer+ | Termékenkénti értékesítés CSV-ben |
+| GET     | `/api/v1/reports/low-stock/export` | viewer+ | Alacsony készletű termékek CSV-ben |
 
 A terméklista paraméterei: `q`, `category_id`, `status` (`active`/`archived`/`all`),
 `stock_status` (`in_stock`/`low`/`out_of_stock`), `sort`, `order`, `page`, `per_page`.
@@ -178,6 +191,13 @@ A rendezhető oszlopok fehérlistán vannak, a keresőszó `LIKE`-helyettesítő
   visszaigazolás 7–7 darabra 10 szabadból (az egyik `insufficient_stock`), kétszeri egyidejű
   teljesítés (egy kiadás lesz), valamint egyidejű teljesítés és visszavonás (pontosan az egyik nyer).
   Ha a `FOR UPDATE` zárolást kivesszük, ezek a tesztek elbuknak.
+- **Kimutatások (`ReportService`):** bevétel = teljesített rendelések végösszege a teljesítés
+  napja szerint, budapesti naptári napokra bontva, hiányzó napok nullával. Az időszakot, az előző
+  azonos hosszú időszakot, a százalékos változást és az átlagos rendelésértéket a Perl réteg
+  számolja; 92 napnál hosszabb időszak havi bontást kap. Készletérték = fizikai készlet ×
+  beszerzési ár. Alacsony készlet = aktív termék, amelynek összes szabad készlete legfeljebb a
+  rendelési szint. A CSV pontosvesszővel tagolt, BOM-os UTF-8 (magyar Excelben is jól nyílik),
+  és a `=`, `+`, `-`, `@` kezdetű cellák nem futhatnak képletként.
 - Minden írás `SELECT … FOR UPDATE` zárolással, tranzakcióban fut, és auditnaplóba kerül
   (módosításnál a régi és az új értékkel).
 
@@ -232,7 +252,7 @@ stockflow/
 - [x] Partnerek: vevők és beszállítók CRUD, keresés, rendelési statisztika, archiválás
 - [x] Raktárkezelés: bevételezés, raktárközi áthelyezés, mozgásnapló, korrekció
 - [x] Rendeléskezelés: állapotgép, készletfoglalás `SELECT … FOR UPDATE` zárolással, párhuzamossági tesztek
-- [ ] Dashboard és kimutatások: KPI-k, értékesítési grafikon, alacsony készlet
+- [x] Dashboard és kimutatások: KPI-k, értékesítési grafikon, toplisták, alacsony készlet, CSV-export
 
 **V2 – Haladó funkciók:** szerepkörök finomítása, részletes audit, CSV import/export,
 beszállítói rendelések, összetettebb SQL-kimutatások.

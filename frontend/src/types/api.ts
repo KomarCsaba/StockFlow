@@ -234,3 +234,70 @@ export interface OrderDetail extends Order {
 export interface OrderList extends Paginated<Order> {
   meta: Paginated<Order>["meta"] & { status_counts: Record<OrderStatus, number> };
 }
+
+export interface SalesPoint {
+  /** YYYY-MM-DD; the first day of the month for monthly buckets. */
+  date: string;
+  revenue: string;
+  orders: number;
+}
+
+export interface LowStockProduct {
+  id: number;
+  sku: string;
+  name: string;
+  unit: string;
+  reorder_level: number;
+  quantity_on_hand: number;
+  quantity_reserved: number;
+  quantity_available: number;
+}
+
+export interface Dashboard {
+  period: { days: number; date_from: string; date_to: string };
+  kpis: {
+    active_products: number;
+    new_this_month: number;
+    stock_value: string;
+    open_orders: { count: number; value: string; draft: number; confirmed: number; fulfilling: number };
+    low_stock_count: number;
+    revenue: string;
+    /** Percent vs the previous period of equal length; null without a base. */
+    revenue_change: number | null;
+    fulfilled_orders: number;
+  };
+  sales: SalesPoint[];
+  recent_orders: (Pick<Order, "id" | "order_number" | "status" | "total_amount" | "created_at" | "customer_name" | "warehouse_code">)[];
+  low_stock: LowStockProduct[];
+}
+
+export interface SalesTotals {
+  revenue: string;
+  orders: number;
+  units: number;
+  average_order: string;
+}
+
+export interface SalesReport {
+  period: {
+    date_from: string;
+    date_to: string;
+    days: number;
+    bucket: "day" | "month";
+    previous: { date_from: string; date_to: string };
+  };
+  totals: SalesTotals;
+  previous: SalesTotals;
+  change: Record<keyof SalesTotals, number | null>;
+  series: SalesPoint[];
+  top_products: { id: number; sku: string; name: string; quantity: number; revenue: string }[];
+  top_customers: { id: number; name: string; orders: number; revenue: string }[];
+  by_category: { name: string; quantity: number; revenue: string }[];
+}
+
+export interface InventoryReport {
+  totals: { stock_value: string; quantity_on_hand: number; quantity_reserved: number };
+  by_warehouse: { id: number; code: string; name: string; quantity_on_hand: number; quantity_reserved: number; stock_value: string }[];
+  by_category: { name: string; quantity_on_hand: number; stock_value: string }[];
+  low_stock: LowStockProduct[];
+}

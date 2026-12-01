@@ -14,3 +14,21 @@ export function formatQty(value: number, unit = "db"): string {
 export function formatDateTime(iso: string): string {
   return dateTime.format(new Date(iso));
 }
+
+const compactHuf = new Intl.NumberFormat("hu-HU", { notation: "compact", maximumFractionDigits: 1 });
+const shortDate = new Intl.DateTimeFormat("hu-HU", { month: "short", day: "numeric", timeZone: "UTC" });
+const longDate = new Intl.DateTimeFormat("hu-HU", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
+const monthShort = new Intl.DateTimeFormat("hu-HU", { month: "short", timeZone: "UTC" });
+const monthName = new Intl.DateTimeFormat("hu-HU", { year: "numeric", month: "long", timeZone: "UTC" });
+
+/** Axis ticks: "1,2 M Ft". */
+export function formatHufCompact(value: string | number): string {
+  return `${compactHuf.format(Number(value))} Ft`;
+}
+
+/** A calendar day sent as YYYY-MM-DD (no time zone shift). */
+export function formatDay(ymd: string, style: "short" | "long" | "month" | "month-short" = "short"): string {
+  const d = new Date(`${ymd}T00:00:00Z`);
+  const f = { short: shortDate, long: longDate, month: monthName, "month-short": monthShort }[style];
+  return f.format(d);
+}

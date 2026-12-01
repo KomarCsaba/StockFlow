@@ -4,7 +4,7 @@ const FIELD_MESSAGES: Record<string, string> = {
   required: "Kötelező mező.",
   invalid: "Érvénytelen érték.",
   too_long: "Túl hosszú.",
-  too_short: "Túl rövid.",
+  too_short: "Túl rövid (jelszónál legalább 10 karakter).",
   too_small: "Túl kicsi érték.",
   too_large: "Túl nagy érték.",
   not_found: "Nem létezik.",
@@ -12,6 +12,9 @@ const FIELD_MESSAGES: Record<string, string> = {
   duplicate: "Ez a termék már szerepel egy másik tételben.",
   archived: "Archivált termék.",
   same_as_source: "A célraktár nem egyezhet a forrásraktárral.",
+  wrong_password: "A jelenlegi jelszó nem helyes.",
+  same_as_email: "A jelszó nem egyezhet az e-mail-címmel.",
+  same_as_current: "Az új jelszó nem egyezhet a jelenlegivel.",
   not_customer: "Ez a partner csak beszállító, rendelést nem adhat le.",
 };
 
@@ -41,6 +44,9 @@ const CODE_MESSAGES: Record<string, string> = {
   invalid_transition: "A rendelés közben más állapotba került. Frissítsd az oldalt.",
   order_empty: "Tétel nélküli rendelés nem igazolható vissza.",
   order_not_reserved: "A rendeléshez nem tartozik aktív készletfoglalás.",
+  email_taken: "Ezzel az e-mail-címmel már létezik felhasználó.",
+  cannot_demote_self: "A saját admin jogodat nem veheted el, és magadat nem tilthatod le. Kérj meg egy másik admint.",
+  last_admin: "Legalább egy aktív adminisztrátornak maradnia kell.",
   forbidden: "Ehhez a művelethez nincs jogosultságod.",
   unauthorized: "Lejárt a munkamenet. Jelentkezz be újra.",
   validation_failed: "Ellenőrizd a megadott adatokat.",

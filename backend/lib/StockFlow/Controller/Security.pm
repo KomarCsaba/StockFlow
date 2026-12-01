@@ -24,12 +24,15 @@ sub csrf_protect ($c) {
 # configured on the route (viewer < staff < admin).
 sub require_role ($c) {
   my $user_id = $c->session('user_id');
-  my $user    = $user_id ? $c->repo->users->find_by_id($user_id) : undef;
+  my $user    = $user_id ? $c->repo->users->find_for_session($user_id) : undef;
 
-  unless ($user && $user->{is_active}) {
-    delete $c->session->{user_id};
+  # Inactive user, or the session predates a password change, deactivation
+  # or role change (session_version moved on): the session is dead.
+  unless ($user && $user->{is_active} && ($c->session('sv') // 0) == $user->{session_version}) {
+    delete $c->session->{$_} for qw(user_id sv);
     StockFlow::Error->unauthorized;
   }
+  delete $user->{session_version};
   $c->stash('stockflow.user' => $user);
 
   StockFlow::Error->forbidden

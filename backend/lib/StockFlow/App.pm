@@ -20,6 +20,7 @@ use StockFlow::Service::OrderService;
 use StockFlow::Service::PartnerService;
 use StockFlow::Service::ProductService;
 use StockFlow::Service::ReportService;
+use StockFlow::Service::UserService;
 
 our $VERSION = '0.1.0';
 
@@ -90,6 +91,10 @@ sub _register_helpers ($self) {
 
   $self->helper('service.reports' => sub ($c) {
     StockFlow::Service::ReportService->new(reports => StockFlow::Repository::ReportRepository->new(db => $c->db));
+  });
+
+  $self->helper('service.users' => sub ($c) {
+    StockFlow::Service::UserService->new(db => $c->db, users => $c->repo->users, audit => $c->repo->audit);
   });
 
   $self->helper('service.partners' => sub ($c) {
@@ -165,6 +170,8 @@ sub _register_routes ($self) {
   # Any signed-in user (read access)
   my $user = $api->under('/')->to('security#require_role', min_role => 'viewer');
   $user->get('/auth/me')->to('auth#me');
+  $user->patch('/auth/me')->to('auth#update_me');
+  $user->post('/auth/password')->to('auth#change_password');
   $user->get('/categories')->to('category#list');
   $user->get('/products')->to('product#list');
   $user->get('/products/<id:num>')->to('product#show');
@@ -183,6 +190,12 @@ sub _register_routes ($self) {
   $user->get('/orders/<id:num>')->to('order#show');
 
   # Staff and admins (write access)
+  my $admin = $api->under('/')->to('security#require_role', min_role => 'admin');
+  $admin->get('/users')->to('user#list');
+  $admin->post('/users')->to('user#create');
+  $admin->patch('/users/<id:num>')->to('user#update');
+  $admin->post('/users/<id:num>/password')->to('user#reset_password');
+
   my $staff = $api->under('/')->to('security#require_role', min_role => 'staff');
   $staff->post('/categories')->to('category#create');
   $staff->post('/products')->to('product#create');

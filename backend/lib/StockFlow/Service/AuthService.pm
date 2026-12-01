@@ -28,7 +28,7 @@ sub authenticate ($self, $email, $password, $ip = undef) {
     StockFlow::Error->throw(401, 'invalid_credentials', 'Invalid e-mail or password');
   }
 
-  delete $user->{password_hash};
+  delete $user->{password_hash};    # session_version stays: the controller stores it, then drops it
   $self->users->touch_last_login($user->{id});
   $self->audit->record(user_id => $user->{id}, event_type => 'auth.login', entity_type => 'user',
     entity_id => $user->{id}, ip_address => $ip);

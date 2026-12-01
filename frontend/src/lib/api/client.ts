@@ -18,6 +18,8 @@ export class ApiError extends Error {
   }
 }
 
+export const SESSION_EXPIRED_EVENT = "stockflow:session-expired";
+
 let csrfToken: string | null = null;
 
 export function setCsrfToken(token: string | null) {
@@ -52,6 +54,11 @@ async function request<T>(method: string, path: string, body?: unknown, retried 
     if (err?.code === "csrf_failed" && !retried) {
       csrfToken = null;
       return request<T>(method, path, body, true);
+    }
+    // Session ended elsewhere (logout, password change, deactivation):
+    // tell the auth provider so the app returns to the login page.
+    if (res.status === 401 && !path.startsWith("/auth/") && typeof window !== "undefined") {
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
     }
     throw new ApiError(res.status, err?.code ?? "network_error", err?.message ?? res.statusText, err?.details);
   }

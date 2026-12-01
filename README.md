@@ -73,6 +73,21 @@ A pénzösszegek `NUMERIC(14,2)` típusúak, és a JSON-ban stringként utaznak,
 
 ## Gyors indítás
 
+### Egy paranccsal (Docker)
+
+```bash
+docker compose up --build
+```
+
+Ezután nyisd meg a http://localhost:3000 címet, és lépj be: `admin@stockflow.local` / `demo1234`.
+A Compose elindítja a PostgreSQL-t, a Perl API-t (Mojolicious prefork szerver, induláskor
+lefuttatja a migrációkat, és üres adatbázisba betölti a demóadatokat) és a Next.js
+felületet (standalone szerver). Éles használatnál állítsd be a `STOCKFLOW_SECRET`
+környezeti változót, HTTPS mögött pedig a `STOCKFLOW_SECURE_COOKIES=1`-et.
+Az adatok a `pgdata` kötetben maradnak meg; tiszta lap: `docker compose down --volumes`.
+
+### Fejlesztői környezet
+
 Előfeltételek: Perl 5.36+, PostgreSQL 16 (vagy Docker), Node.js 22.
 
 ```bash
@@ -149,6 +164,12 @@ hogy a készletnapló összege raktáranként egyezik az aktuális készlettel.
 | POST    | `/api/v1/orders/:id/fulfil` | staff+ | Teljesítés: a lefoglalt készlet kiadása |
 | POST    | `/api/v1/orders/:id/cancel` | staff+ | Visszavonás, a foglalások felszabadítása |
 | DELETE  | `/api/v1/orders/:id`  | staff+      | Piszkozat törlése |
+| PATCH   | `/api/v1/auth/me`     | viewer+     | Saját név módosítása |
+| POST    | `/api/v1/auth/password` | viewer+   | Saját jelszó cseréje (a többi munkamenet megszűnik) |
+| GET     | `/api/v1/users`       | admin       | Felhasználók keresése |
+| POST    | `/api/v1/users`       | admin       | Új felhasználó |
+| PATCH   | `/api/v1/users/:id`   | admin       | Név, e-mail, szerepkör, letiltás |
+| POST    | `/api/v1/users/:id/password` | admin | Új jelszó beállítása |
 | GET     | `/api/v1/dashboard?days=7\|30\|90` | viewer+ | KPI-k, napi bevétel, legutóbbi rendelések, alacsony készlet |
 | GET     | `/api/v1/reports/sales` | viewer+   | Értékesítés időszakra (`date_from`, `date_to` vagy `days`, `warehouse_id`), összevetés az előző időszakkal, toplisták |
 | GET     | `/api/v1/reports/inventory` | viewer+ | Készletérték raktáranként és kategóriánként, alacsony készletű termékek |
@@ -203,6 +224,11 @@ A rendezhető oszlopok fehérlistán vannak, a keresőszó `LIKE`-helyettesítő
   tiszta decimális számot fogad), minden szöveges cella idézőjelben, és aposztróf kerül azok elé,
   amelyek első nem üres karaktere `=`, `+`, `-`, `@` (vagy ezek teljes szélességű változata),
   illetve vezérlőkarakterrel (tab, CR, LF) kezdődnek.
+- **Felhasználók (`UserService`):** mindig marad legalább egy aktív admin (zárolt
+  ellenőrzéssel), saját magát senki nem fokozhatja le és nem tilthatja le, a jelszó legalább
+  10 karakter és nem egyezhet az e-mail-címmel. A munkamenet aláírt sütiben él, ezért a
+  `users.session_version` teszi visszavonhatóvá: jelszócsere, letiltás vagy szerepkör-váltás
+  után a felhasználó többi munkamenete a következő kérésnél megszűnik.
 - **Lapozás:** tartományon kívüli oldalnál a lista üres, de a `meta.total` a valódi találatszám.
 - Minden írás `SELECT … FOR UPDATE` zárolással, tranzakcióban fut, és auditnaplóba kerül
   (módosításnál a régi és az új értékkel).
@@ -219,8 +245,27 @@ export STOCKFLOW_TEST_DATABASE_URL=postgresql://stockflow:stockflow@localhost:54
 prove -l -r t
 ```
 
-A GitHub Actions minden pushnál lefuttatja a backendteszteket egy PostgreSQL
-service konténerrel, valamint a frontend lintet és buildet.
+### End-to-end tesztek (Playwright)
+
+A teljes láncot tesztelik böngészőből (Next.js → Perl API → PostgreSQL): belépés és
+jogosultságok, termék létrehozása és archiválása, rendelés teljes életútja (elutasított
+visszaigazolás, javítás, foglalás, teljesítés), raktárközi áthelyezés, kimutatások és
+CSV-letöltés, felhasználókezelés és jelszócsere. Futás előtt újraseedelik az adatbázist,
+ezért eldobható adatbázist adj meg:
+
+```bash
+cd frontend
+npm run build
+npx playwright install chromium
+STOCKFLOW_DATABASE_URL=postgresql://stockflow:stockflow@localhost:5432/stockflow_e2e \
+E2E_START_SERVERS=1 npm run test:e2e
+```
+
+### CI
+
+A GitHub Actions minden pushnál négy jobot futtat: backendtesztek PostgreSQL service
+konténerrel; frontend lint és build; Playwright end-to-end tesztek a teljes stacken;
+valamint a Docker Compose stack felépítése és füsttesztje (health, belépés, dashboard).
 
 ## Projektstruktúra
 

@@ -1,4 +1,14 @@
-# Local PostgreSQL for development. The API and the frontend run natively.
+# The whole StockFlow stack with one command:
+#
+#   docker compose up --build        -> http://localhost:3000
+#                                       (admin@stockflow.local / demo1234)
+#
+# Only the database, for running the API and the frontend natively:
+#
+#   docker compose up -d postgres
+#
+# Set STOCKFLOW_SECRET in the environment (or an .env file) for anything
+# beyond a local demo.
 services:
   postgres:
     image: postgres:16
@@ -15,6 +25,31 @@ services:
       test: ["CMD-SHELL", "pg_isready -U stockflow"]
       interval: 5s
       retries: 10
+
+  api:
+    build: ./backend
+    environment:
+      STOCKFLOW_DATABASE_URL: postgresql://stockflow:stockflow@postgres:5432/stockflow
+      STOCKFLOW_SECRET: ${STOCKFLOW_SECRET:-local-demo-secret-change-me}
+      # Plain http on localhost; behind HTTPS set this to 1.
+      STOCKFLOW_SECURE_COOKIES: ${STOCKFLOW_SECURE_COOKIES:-0}
+      STOCKFLOW_SEED_DEMO: ${STOCKFLOW_SEED_DEMO:-1}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        STOCKFLOW_API_ORIGIN: http://api:3001
+    ports:
+      - "3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
 
 volumes:
   pgdata:

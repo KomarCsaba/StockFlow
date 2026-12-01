@@ -1,3 +1,5 @@
+# Hitelesítés: bejelentkezés, kijelentkezés, inaktivált felhasználó azonnali
+# kizárása és a szerepkörök rangsora.
 use Test2::V0;
 use Mojo::File qw(curfile);
 use lib curfile->dirname->sibling('lib')->to_string, curfile->dirname->child('lib')->to_string;
@@ -25,7 +27,7 @@ subtest 'wrong credentials' => sub {
 };
 
 subtest 'successful login, me, logout' => sub {
-  my $csrf = login($t, 'ADMIN@example.com');    # e-mail is case-insensitive
+  my $csrf = login($t, 'ADMIN@example.com');    # az e-mail-cím kis- és nagybetűtől független
   $t->json_is('/user/role' => 'admin')->json_hasnt('/user/password_hash');
   ok $csrf, 'token rotated on login';
 

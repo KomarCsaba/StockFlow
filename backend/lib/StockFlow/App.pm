@@ -42,6 +42,8 @@ sub _configure ($self) {
       // curfile->dirname->dirname->sibling('migrations')->to_string,
   );
 
+  # Éles (production) módban a titkos kulcs megadása kötelező; fejlesztésben egy
+  # fix, nyilvános kulcs is elég.
   if (!$config{secret}) {
     die "STOCKFLOW_SECRET must be set in production\n" if $self->mode eq 'production';
     $config{secret} = 'stockflow-development-secret-change-me';
@@ -54,7 +56,7 @@ sub _configure ($self) {
   $sessions->default_expiration(8 * 3600);
   $sessions->samesite('Lax');
   $sessions->secure($config{secure_cookies} ? 1 : 0);
-  # HttpOnly is always on for Mojolicious session cookies.
+  # A Mojolicious session cookie mindig HttpOnly, ezt külön nem kell beállítani.
 }
 
 sub _register_helpers ($self) {
@@ -101,13 +103,14 @@ sub _register_helpers ($self) {
     StockFlow::Service::PartnerService->new(db => $c->db, partners => $c->repo->partners, audit => $c->repo->audit);
   });
 
-  # Who is acting, for the audit trail; services never see the request.
+  # A műveletet végző felhasználó és IP-cím az audit naplóhoz. A service-ek
+  # szándékosan nem kapják meg a teljes kérést, csak ezt a kis hash-t.
   $self->helper(actor => sub ($c) {
     my $user = $c->current_user;
     return {user_id => $user ? $user->{id} : undef, ip => $c->tx->remote_address};
   });
 
-  # Parsed JSON request body; anything but a JSON object is a 400.
+  # A kérés JSON törzse; ha nem JSON objektum, 400-as hibát adunk.
   $self->helper(json_body => sub ($c) {
     my $body = $c->req->json;
     StockFlow::Error->bad_request('Request body must be a JSON object')
@@ -127,8 +130,9 @@ sub _register_helpers ($self) {
   });
 }
 
-# Every error under /api is answered with the same JSON envelope:
+# Az /api alatti összes hiba ugyanabban a JSON-formában megy vissza:
 #   { "error": { "code": "...", "message": "...", "details": {...} } }
+# A frontend a stabil `code` alapján dönt, a `message` csak tájékoztató.
 sub _register_error_rendering ($self) {
   $self->hook(before_render => sub ($c, $args) {
     my $template = $args->{template} // return;
@@ -147,7 +151,7 @@ sub _register_error_rendering ($self) {
       $args->{json}   = $e->to_json_body;
     }
     else {
-      # Unexpected failure: log the detail, never leak it to the client.
+      # Váratlan hiba: a részleteket naplózzuk, de a kliensnek soha nem adjuk ki.
       $c->app->log->error("Unhandled API exception: $e");
       $args->{status} = 500;
       $args->{json}   = {error => {code => 'internal_error', message => 'Internal server error'}};
@@ -161,13 +165,13 @@ sub _register_routes ($self) {
 
   my $api = $r->any('/api/v1')->under('/')->to('security#csrf_protect');
 
-  # Public endpoints
+  # Nyilvános endpointok (a CSRF-ellenőrzés itt is érvényes)
   $api->get('/health')->to('health#show');
   $api->get('/auth/csrf')->to('auth#csrf');
   $api->post('/auth/login')->to('auth#login');
   $api->post('/auth/logout')->to('auth#logout');
 
-  # Any signed-in user (read access)
+  # Bármely bejelentkezett felhasználó (olvasási jog)
   my $user = $api->under('/')->to('security#require_role', min_role => 'viewer');
   $user->get('/auth/me')->to('auth#me');
   $user->patch('/auth/me')->to('auth#update_me');
@@ -189,13 +193,14 @@ sub _register_routes ($self) {
   $user->get('/reports/low-stock/export')->to('report#low_stock_csv');
   $user->get('/orders/<id:num>')->to('order#show');
 
-  # Staff and admins (write access)
+  # Csak adminisztrátorok: felhasználókezelés
   my $admin = $api->under('/')->to('security#require_role', min_role => 'admin');
   $admin->get('/users')->to('user#list');
   $admin->post('/users')->to('user#create');
   $admin->patch('/users/<id:num>')->to('user#update');
   $admin->post('/users/<id:num>/password')->to('user#reset_password');
 
+  # Raktáros (staff) és admin: írási műveletek
   my $staff = $api->under('/')->to('security#require_role', min_role => 'staff');
   $staff->post('/categories')->to('category#create');
   $staff->post('/products')->to('product#create');
@@ -216,7 +221,7 @@ sub _register_routes ($self) {
   $staff->post("/orders/<id:num>/$_")->to("order#$_") for qw(confirm start fulfil cancel);
   $staff->delete('/orders/<id:num>')->to('order#remove');
 
-  # Unknown API paths get a JSON 404 instead of an HTML page
+  # Ismeretlen API-útvonalra HTML oldal helyett JSON 404 válasz megy
   $api->any('/*whatever')->to(cb => sub ($c) {
     $c->render(status => 404, json => {error => {code => 'not_found', message => 'Endpoint not found'}});
   });

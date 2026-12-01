@@ -1,14 +1,17 @@
 package StockFlow::Repository::ReportRepository;
 use Mojo::Base -base, -signatures;
 
-# Read-only aggregates for the dashboard and the reports page.
+# Csak olvasó aggregálások a dashboardhoz és a riportok oldalhoz.
 #
-# Definitions used everywhere:
-# - revenue: total_amount of fulfilled orders, dated by fulfilled_at;
-# - dates are calendar days in Budapest time ($TZ), the range is inclusive;
-# - stock value: quantity on hand × purchase price;
-# - low stock: active product whose free stock (all warehouses) is at or
-#   below its reorder level (same rule as the product list's stock_status).
+# Mindenhol érvényes definíciók:
+# - árbevétel: a teljesített rendelések total_amount összege, a fulfilled_at
+#   szerinti napra számítva;
+# - a dátumok budapesti idő ($TZ) szerinti naptári napok, a tartomány zárt
+#   (mindkét végpont beletartozik);
+# - készletérték: fizikai készlet × beszerzési ár;
+# - alacsony készlet: aktív termék, amelynek szabad készlete (összes raktár)
+#   legfeljebb az újrarendelési szint (ugyanaz a szabály, mint a terméklista
+#   stock_status szűrőjében).
 
 has 'db';
 
@@ -18,7 +21,8 @@ sub today ($self) {
   return $self->db->select_value("SELECT (now() AT TIME ZONE '$TZ')::date::text");
 }
 
-# Revenue per day (or month), gaps filled with zeros.
+# Árbevétel naponként (vagy havonta); a hiányzó napokat a generate_series
+# nullával tölti ki, hogy a diagramon ne legyenek lyukak.
 sub sales_series ($self, $from, $to, %f) {
   my $unit = $f{bucket} // 'day';
   my ($wh_sql, @wh) = $self->_warehouse(%f);
@@ -125,7 +129,7 @@ sub stock_by_warehouse ($self) {
      GROUP BY w.id ORDER BY w.code});
 }
 
-# Totals over active warehouses, summed as NUMERIC in the database.
+# Összesítés az aktív raktárakra, NUMERIC típusban az adatbázisban összegezve.
 sub stock_totals ($self) {
   return $self->db->select_one(q{
     SELECT COALESCE(sum(b.quantity_on_hand * p.purchase_price), 0)::numeric(14,2) AS stock_value,
@@ -149,8 +153,9 @@ sub stock_by_category ($self) {
      ORDER BY stock_value DESC});
 }
 
-# Most urgent first: out of stock, then by how far below the reorder level.
-# $limit undef = every product (LIMIT NULL means no limit in PostgreSQL).
+# A legsürgősebb elöl: előbb az elfogyott termékek, majd az, amelyik a legjobban
+# az újrarendelési szint alatt van. Ha $limit undef, minden termék visszajön
+# (PostgreSQL-ben a LIMIT NULL azt jelenti, hogy nincs korlát).
 sub low_stock ($self, $limit = undef) {
   return $self->db->select_all(q{
     SELECT p.id, p.sku, p.name, p.unit, p.reorder_level,

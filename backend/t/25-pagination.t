@@ -1,3 +1,5 @@
+# Lapozás: az utolsó oldalon túli kérés is a valós összesen értéket adja vissza
+# minden listázó endpointon.
 use Test2::V0;
 use Mojo::File qw(curfile);
 use lib curfile->dirname->sibling('lib')->to_string, curfile->dirname->child('lib')->to_string;
@@ -10,8 +12,8 @@ my $t = test_app();
 login($t, 'megtekinto@stockflow.local');
 my $bud = $db->select_value(q{SELECT id FROM warehouses WHERE code = 'BUD'});
 
-# A page past the end returns no rows but still the real total, so the UI
-# can show "0 of N" and step back instead of claiming there is nothing.
+# Az utolsó utáni oldal nem ad vissza sort, de a valós összesen értéket igen, így a
+# felület „0 / N” állapotot mutathat és visszalapozhat, ahelyett hogy üres listát jelezne.
 for my $list ('/products', '/partners', '/orders', '/stock/movements', "/warehouses/$bud/stock",
               '/stock/movements?q=Rendel', '/products?q=logitech') {
   my $sep = $list =~ /\?/ ? '&' : '?';

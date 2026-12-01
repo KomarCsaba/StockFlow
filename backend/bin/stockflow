@@ -6,8 +6,8 @@ use Mojo::File qw(curfile);
 use lib curfile->dirname->sibling('lib')->to_string;
 use Mojolicious::Commands;
 
-# Usage:
-#   bin/stockflow daemon -l http://127.0.0.1:3001   start the API (development)
-#   bin/stockflow migrate                           apply SQL migrations
-#   bin/stockflow seed --reset                      load demo data
+# Használat:
+#   bin/stockflow daemon -l http://127.0.0.1:3001   API indítása (fejlesztéshez)
+#   bin/stockflow migrate                           SQL-migrációk futtatása
+#   bin/stockflow seed --reset                      demóadatok betöltése
 Mojolicious::Commands->start_app('StockFlow::App');

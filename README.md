@@ -28,14 +28,37 @@ Böngésző ──► Next.js (3000) ──/api/*──► Mojolicious API (3001
 - **Azonos origin:** a böngésző csak a Next.js-sel beszél, az `/api/*` kéréseket
   a Next.js továbbítja a Perl API-nak. Így a session cookie first-party marad.
 - **Session:** aláírt, `HttpOnly`, `SameSite=Lax` cookie (élesben `Secure`),
-  Argon2id jelszó-hash.
-- **CSRF:** minden állapotmódosító kérésnek `X-CSRF-Token` fejlécben kell
-  visszaküldenie a sessionhöz kötött tokent; belépéskor a token rotálódik.
+  Argon2id jelszó-hash. A session a `users.session_version` révén visszavonható
+  (lásd lent a felhasználókezelésnél).
+- **CSRF:** minden állapotmódosító kérésnek (a belépést is beleértve) `X-CSRF-Token`
+  fejlécben kell visszaküldenie a sessionhöz kötött tokent, amelyet a
+  `GET /api/v1/auth/csrf` ad; belépéskor a token rotálódik.
+- **Jogosultság:** három szerepkör rangsorban (`viewer` < `staff` < `admin`); az
+  útvonalak minimális szerepkörét az `App.pm` rögzíti, az ellenőrzést a
+  `Controller::Security` végzi minden kérésnél. A frontend jogosultság-kezelése
+  csak a felületet igazítja, a döntés mindig a backendé.
 - **Egységes hibaformátum** minden `/api` válaszban:
   `{"error": {"code": "validation_failed", "message": "...", "details": {...}}}`
 - **Rétegek:** a Controller fogadja a HTTP-kérést, a Service tartalmazza az
   üzleti szabályokat, a Repository paraméterezett SQL-t futtat (nincs ORM).
   Az üzleti logika így a webes rétegtől függetlenül tesztelhető.
+
+### Eligazodás a kódban
+
+Egy kérés útja, például `POST /api/v1/orders/42/confirm`:
+
+1. `backend/lib/StockFlow/App.pm` – az útvonal és a szükséges szerepkör
+   (`$staff->post(...)`), előtte a CSRF-ellenőrzés.
+2. `Controller/Order.pm` – kibontja a kérést, meghívja a service-t, és JSON-t ad vissza.
+3. `Service/OrderService.pm` – az állapotgép és a készletfoglalás szabályai, egy
+   tranzakcióban (`$db->txn`), a zárolási sorrend leírásával a fájl elején.
+4. `Repository/OrderRepository.pm`, `Repository/StockRepository.pm` – paraméterezett SQL.
+5. `StockFlow::Error` – az üzleti hibák (`409 invalid_transition`, `422 validation_failed` …)
+   az `App.pm` hibakezelőjében alakulnak egységes JSON-válasszá.
+
+Új funkciónál általában ugyanez a sorrend: migráció (`backend/migrations/`), repository,
+service, controller, útvonal az `App.pm`-ben, teszt a `backend/t/` alatt, végül a
+frontendben típus (`frontend/src/types/api.ts`) és komponens (`frontend/src/components/`).
 
 ## Adatbázis
 
@@ -67,6 +90,7 @@ Az adatbázis maga is őrzi a legfontosabb szabályokat, nem csak az alkalmazás
 - Hivatkozott terméket idegen kulcs véd a fizikai törléstől (archiválás van).
 - Rendelési tételenként legfeljebb egy aktív foglalás (részleges egyedi index).
 - A tételsor összege generált oszlop (`quantity * unit_price`).
+- A sessionök visszavonásához a `users.session_version` oszlop szolgál (006-os migráció).
 
 A pénzösszegek `NUMERIC(14,2)` típusúak, és a JSON-ban stringként utaznak,
 így soha nem mennek át lebegőpontos kerekítésen.
@@ -118,12 +142,26 @@ Jelszó mindegyikhez: `demo1234`
 | `munkatars@stockflow.local`  | Munkatárs   | Termékek, készlet és rendelések kezelése |
 | `megtekinto@stockflow.local` | Megtekintő  | Kizárólag olvasás                        |
 
-A seed determinisztikus: 3 raktár (Budapest, Debrecen, Szeged), 23 termék,
-12 partner, ~90 napnyi rendelési előzmény minden állapotban, raktárközi
-áthelyezés és egy sztornózott hibás bevételezés. Betöltés előtt ellenőrzi,
-hogy a készletnapló összege raktáranként egyezik az aktuális készlettel.
+A seed determinisztikus: 3 raktár (Budapest, Debrecen, Szeged), 23 aktív és
+1 archivált termék, 12 partner, ~90 napnyi rendelési előzmény minden állapotban,
+raktárközi áthelyezés és egy korrekcióval javított hibás bevételezés. A commit
+előtt ellenőrzi, hogy a készletnapló összege termékenként és raktáranként egyezik
+a fizikai készlettel, a foglalt mennyiség pedig az aktív foglalások összegével.
 
-## API (eddig elkészült)
+### Környezeti változók
+
+| Változó | Hol | Jelentés |
+| --- | --- | --- |
+| `STOCKFLOW_DATABASE_URL` | API, E2E | PostgreSQL-kapcsolat (alapból `postgresql://stockflow:stockflow@localhost:5432/stockflow`) |
+| `STOCKFLOW_TEST_DATABASE_URL` | backendtesztek | Eldobható tesztadatbázis; a tesztek teljesen törlik |
+| `STOCKFLOW_SECRET` | API | A session cookie aláírókulcsa; production módban kötelező |
+| `STOCKFLOW_SECURE_COOKIES` | API | `1`: a cookie `Secure` jelzőt kap (production módban ez az alapértelmezés) |
+| `STOCKFLOW_SEED_DEMO` | Docker | `1`: induláskor demóadat üres adatbázisba |
+| `STOCKFLOW_ARGON2_MEMORY` | API, tesztek | Argon2id memóriaköltség (alapból `64M`, a tesztekben `1M`) |
+| `STOCKFLOW_API_ORIGIN` | frontend build | A Perl API címe a Next.js proxy számára (alapból `http://127.0.0.1:3001`), build időben rögzül |
+| `E2E_START_SERVERS`, `E2E_BASE_URL`, `PW_CHROMIUM_EXECUTABLE` | Playwright | Lásd `frontend/playwright.config.ts` |
+
+## API
 
 | Metódus | Végpont               | Jogosultság | Leírás                             |
 | ------- | --------------------- | ----------- | ---------------------------------- |
@@ -165,7 +203,7 @@ hogy a készletnapló összege raktáranként egyezik az aktuális készlettel.
 | POST    | `/api/v1/orders/:id/cancel` | staff+ | Visszavonás, a foglalások felszabadítása |
 | DELETE  | `/api/v1/orders/:id`  | staff+      | Piszkozat törlése |
 | PATCH   | `/api/v1/auth/me`     | viewer+     | Saját név módosítása |
-| POST    | `/api/v1/auth/password` | viewer+   | Saját jelszó cseréje (a többi munkamenet megszűnik) |
+| POST    | `/api/v1/auth/password` | viewer+   | Saját jelszó cseréje (a többi session megszűnik) |
 | GET     | `/api/v1/users`       | admin       | Felhasználók keresése |
 | POST    | `/api/v1/users`       | admin       | Új felhasználó |
 | PATCH   | `/api/v1/users/:id`   | admin       | Név, e-mail, szerepkör, letiltás |
@@ -215,7 +253,8 @@ A rendezhető oszlopok fehérlistán vannak, a keresőszó `LIKE`-helyettesítő
 - **Kimutatások (`ReportService`):** bevétel = teljesített rendelések végösszege a teljesítés
   napja szerint, budapesti naptári napokra bontva, hiányzó napok nullával. Az időszakot, az előző
   azonos hosszú időszakot, a százalékos változást és az átlagos rendelésértéket a Perl réteg
-  számolja; 92 napnál hosszabb időszak havi bontást kap. Készletérték = fizikai készlet ×
+  számolja (az átlagos rendelésértéket az SQL, `NUMERIC` típusban); 92 napnál hosszabb
+  időszak havi bontást kap. Készletérték = fizikai készlet ×
   beszerzési ár. Alacsony készlet = aktív termék, amelynek összes szabad készlete legfeljebb a
   rendelési szint. A pénzösszegeket mindenhol az adatbázis `NUMERIC` típusa vagy
   `Math::BigFloat` összegzi, lebegőpontos aritmetika nincs a pénzügyi számításokban.
@@ -226,12 +265,14 @@ A rendezhető oszlopok fehérlistán vannak, a keresőszó `LIKE`-helyettesítő
   illetve vezérlőkarakterrel (tab, CR, LF) kezdődnek.
 - **Felhasználók (`UserService`):** mindig marad legalább egy aktív admin (zárolt
   ellenőrzéssel), saját magát senki nem fokozhatja le és nem tilthatja le, a jelszó legalább
-  10 karakter és nem egyezhet az e-mail-címmel. A munkamenet aláírt sütiben él, ezért a
+  10 karakter és nem egyezhet az e-mail-címmel. A session aláírt cookie-ban él, ezért a
   `users.session_version` teszi visszavonhatóvá: jelszócsere, letiltás vagy szerepkör-váltás
-  után a felhasználó többi munkamenete a következő kérésnél megszűnik.
+  után a felhasználó többi sessionje a következő kérésnél megszűnik.
 - **Lapozás:** tartományon kívüli oldalnál a lista üres, de a `meta.total` a valódi találatszám.
-- Minden írás `SELECT … FOR UPDATE` zárolással, tranzakcióban fut, és auditnaplóba kerül
-  (módosításnál a régi és az új értékkel).
+- A service-ek minden írása tranzakcióban fut, a meglévő sorokat módosítás előtt
+  `SELECT … FOR UPDATE` zárolja, és auditnaplóba kerül (módosításnál a régi és az új
+  értékkel). A kategória-felvétel egyszerű kivétel: a controller közvetlenül a repository-t
+  hívja, és utána naplóz.
 
 ## Tesztek
 
@@ -263,7 +304,7 @@ E2E_START_SERVERS=1 npm run test:e2e
 
 ### CI
 
-A GitHub Actions minden pushnál négy jobot futtat: backendtesztek PostgreSQL service
+A GitHub Actions a `main` ágra történő pushnál és minden pull requestnél négy jobot futtat: backendtesztek PostgreSQL service
 konténerrel; frontend lint és build; Playwright end-to-end tesztek a teljes stacken;
 valamint a Docker Compose stack felépítése és füsttesztje (health, belépés, dashboard).
 
@@ -272,25 +313,35 @@ valamint a Docker Compose stack felépítése és füsttesztje (health, belépé
 ```
 stockflow/
 ├── backend/
-│   ├── bin/stockflow              # Mojolicious belépési pont (daemon, migrate, seed)
+│   ├── bin/stockflow              # Mojolicious belépési pont (daemon, prefork, migrate, seed)
 │   ├── lib/StockFlow/
-│   │   ├── App.pm                 # routing, session, hibakezelés
+│   │   ├── App.pm                 # konfiguráció, útvonalak és jogosultságok, hibakezelés
 │   │   ├── Database.pm            # DBI-wrapper, tranzakciókezelés
-│   │   ├── Migrator.pm            # SQL-migrációk futtatása
+│   │   ├── Migrator.pm            # SQL-migrációk futtatása advisory lockkal
+│   │   ├── Validator.pm           # bemenetvalidálás (pénzösszeg, e-mail, enum …)
+│   │   ├── CSV.pm                 # CSV-export, formula injection elleni védelemmel
+│   │   ├── Password.pm            # Argon2id jelszó-hash
 │   │   ├── Seed.pm                # determinisztikus demóadatok
-│   │   ├── Error.pm               # HTTP-státusszal ellátott üzleti hibák
+│   │   ├── Error.pm               # HTTP-státusszal és hibakóddal ellátott üzleti hibák
 │   │   ├── Command/               # migrate, seed parancsok
-│   │   ├── Controller/            # HTTP-réteg
-│   │   ├── Service/               # üzleti szabályok
+│   │   ├── Controller/            # HTTP-réteg, CSRF és szerepkör-ellenőrzés (Security.pm)
+│   │   ├── Service/               # üzleti szabályok, tranzakciók, zárolás
 │   │   └── Repository/            # SQL
-│   ├── migrations/                # 001_users.sql … 005_audit_events.sql
-│   └── t/                         # Test2 + Test::Mojo tesztek
+│   ├── migrations/                # 001_users.sql … 006_user_sessions.sql
+│   ├── t/                         # Test2 + Test::Mojo tesztek (t/lib: közös segédfüggvények)
+│   ├── Dockerfile, docker-entrypoint.sh
+│   └── cpanfile                   # Perl-függőségek
 ├── frontend/
-│   └── src/
-│       ├── app/                   # Next.js App Router oldalak
-│       ├── components/{ui,layout} # shadcn/ui komponensek, alkalmazáskeret
-│       ├── lib/api/               # API-kliens (CSRF-kezeléssel)
-│       └── types/                 # API-típusok
+│   ├── src/
+│   │   ├── app/                   # Next.js App Router oldalak ((app)/ = bejelentkezés után)
+│   │   ├── components/            # shadcn/ui (ui/), alkalmazáskeret (layout/) és modulonkénti komponensek
+│   │   ├── hooks/                 # adatlekérő hook (use-api.ts)
+│   │   ├── lib/                   # API-kliens CSRF-kezeléssel, auth context, formázás
+│   │   └── types/                 # az API válaszainak TypeScript-típusai
+│   ├── e2e/                       # Playwright end-to-end tesztek
+│   └── Dockerfile
+├── docker-compose.yml             # teljes stack egy paranccsal
+├── docs/screenshots/              # képernyőképek a README-hez
 └── .github/workflows/ci.yml
 ```
 
@@ -304,9 +355,11 @@ stockflow/
 - [x] Raktárkezelés: bevételezés, raktárközi áthelyezés, mozgásnapló, korrekció
 - [x] Rendeléskezelés: állapotgép, készletfoglalás `SELECT … FOR UPDATE` zárolással, párhuzamossági tesztek
 - [x] Dashboard és kimutatások: KPI-k, értékesítési grafikon, toplisták, alacsony készlet, CSV-export
+- [x] Beállítások: saját profil és jelszó, felhasználókezelés visszavonható sessionökkel
+- [x] Playwright end-to-end tesztek, Docker Compose, MIT licenc
 
-**V2 – Haladó funkciók:** szerepkörök finomítása, részletes audit, CSV import/export,
-beszállítói rendelések, összetettebb SQL-kimutatások.
+**V2 – Tervezett, még nem elkészült funkciók:** szerepkörök finomítása, audit napló
+felülete, CSV-import, beszállítói rendelések, összetettebb SQL-kimutatások.
 
 ## Licenc
 

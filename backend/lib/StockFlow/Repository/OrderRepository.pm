@@ -1,9 +1,8 @@
 package StockFlow::Repository::OrderRepository;
 use Mojo::Base -base, -signatures;
 
-# SQL for sales orders, their lines and stock reservations. State changes
-# and stock effects are decided in OrderService; this module only reads and
-# writes rows.
+# A vevői rendelések, tételeik és a készletfoglalások SQL-je. Az állapotváltásokról
+# és a készlethatásokról az OrderService dönt; ez a modul csak sorokat olvas és ír.
 
 use Mojo::JSON qw(decode_json);
 
@@ -32,7 +31,7 @@ my $BASE = q{
     JOIN users u      ON u.id = o.created_by
 };
 
-# %f: q, status, customer_id, warehouse_id, date_from, date_to, sort, order, limit, offset
+# Szűrők (%f): q, status, customer_id, warehouse_id, date_from, date_to, sort, order, limit, offset
 sub search ($self, %f) {
   my ($where, @bind) = $self->_filters(%f);
   my $sort = $SORTABLE{$f{sort} // 'created_at'} // 'o.created_at';
@@ -45,8 +44,8 @@ sub search ($self, %f) {
   return ($rows, 0 + $total);
 }
 
-# Counts per status for the same filters, ignoring the status filter itself
-# (used by the status tabs of the order list).
+# Állapotonkénti darabszám ugyanazokkal a szűrőkkel, de magát az állapotszűrőt
+# figyelmen kívül hagyva (a rendeléslista állapotfüleihez).
 sub status_counts ($self, %f) {
   delete $f{status};
   my ($where, @bind) = $self->_filters(%f);
@@ -81,15 +80,15 @@ sub find ($self, $id) {
   return $self->db->select_one("$BASE WHERE o.id = ?", $id);
 }
 
-# Row lock on the order itself. Every state change starts here, so two
-# requests acting on the same order are serialised and the second one sees
-# the state the first one left behind.
+# Sorzár magán a rendelésen (FOR UPDATE). Minden állapotváltás ezzel kezdődik,
+# így az ugyanarra a rendelésre érkező két kérés sorban fut, és a második már
+# azt az állapotot látja, amelyet az első hagyott maga után.
 sub lock ($self, $id) {
   return $self->db->select_one('SELECT * FROM sales_orders WHERE id = ? FOR UPDATE', $id);
 }
 
-# Lines with the current stock of the order's warehouse and the line's
-# active reservation, if any.
+# A tételek a rendelés raktárának aktuális készletével és a tétel aktív
+# foglalásával (ha van).
 sub items ($self, $order_id) {
   return $self->db->select_all(q{
     SELECT i.id, i.product_id, p.sku, p.name AS product_name, p.unit, p.is_archived AS product_archived,
@@ -126,7 +125,8 @@ sub update ($self, $id, $changes) {
     @{$changes}{@cols}, $id);
 }
 
-# Draft lines are replaced as a whole: simpler and race-free under the order lock.
+# A piszkozat tételeit egyben cseréljük: egyszerűbb, és a rendelészár alatt
+# nincs versenyhelyzet. A végösszeget az adatbázis számolja NUMERIC típusban.
 sub replace_items ($self, $order_id, $lines) {
   $self->db->execute('DELETE FROM sales_order_items WHERE order_id = ?', $order_id);
   for my $l (@$lines) {
@@ -140,7 +140,7 @@ sub replace_items ($self, $order_id, $lines) {
      WHERE id = ?}, $order_id, $order_id);
 }
 
-# Moves the order to a new status and stamps the matching timestamp.
+# Új állapotba teszi a rendelést, és kitölti a hozzá tartozó időbélyeget.
 sub set_status ($self, $id, $status) {
   my %stamp = (confirmed => 'confirmed_at', fulfilled => 'fulfilled_at', cancelled => 'cancelled_at');
   my $set = $stamp{$status} ? ", $stamp{$status} = now()" : '';
@@ -175,7 +175,7 @@ sub delete ($self, $id) {
   $self->db->execute('DELETE FROM sales_orders WHERE id = ?', $id);
 }
 
-# The order's story for the detail view, from the audit trail.
+# A rendelés eseménytörténete a részletes nézethez, az audit naplóból.
 sub events ($self, $order_id) {
   my $rows = $self->db->select_all(q{
     SELECT a.id, a.event_type, a.payload, a.created_at, u.full_name AS user_name

@@ -5,13 +5,13 @@ use List::Util qw(min);
 use Math::BigFloat;
 use StockFlow::Password qw(hash_password);
 
-# Loads a deterministic, fictional demo data set: users, catalogue,
-# warehouses, partners, a stock ledger and ~90 days of sales orders.
+# Determinisztikus, kitalált demóadatokat tölt be: felhasználók, termékkatalógus,
+# raktárak, partnerek, készletmozgás-napló és kb. 90 napnyi vevői rendelés.
 #
-# The ledger is internally consistent: for every (product, warehouse)
-# SUM(stock_movements.quantity) = stock_balances.quantity_on_hand, and
-# quantity_reserved equals the sum of active reservations. The seed checks
-# both invariants before committing.
+# A mozgásnapló belsőleg konzisztens: minden (termék, raktár) párra
+# SUM(stock_movements.quantity) = stock_balances.quantity_on_hand, a
+# quantity_reserved pedig megegyezik az aktív foglalások összegével. A seed
+# commit előtt mindkét invariánst ellenőrzi.
 
 has 'db';
 has demo_password => 'demo1234';
@@ -34,7 +34,8 @@ my @CATEGORIES = (
   'Adattárolók', 'Kábelek és kiegészítők', 'Audio',
 );
 
-# sku, name, category, purchase, sale, reorder level, target stock [BUD, DEB, SZE]
+# cikkszám, név, kategória, beszerzési ár, eladási ár, újrarendelési szint,
+# célkészlet [BUD, DEB, SZE]
 my @PRODUCTS = (
   ['MON-001', 'Samsung 27" Monitor',             'Monitorok',                 52000,  69990, 10, [10, 5, 3]],
   ['KEY-002', 'Logitech MX Keys',                'Billentyűzetek és egerek',  31000,  42990,  8, [12, 5, 3]],
@@ -60,12 +61,12 @@ my @PRODUCTS = (
   ['MON-022', 'Philips 24" irodai monitor',      'Monitorok',                 41000,  54990,  6, [0, 1, 0]],
 );
 
-# Archived product: kept for history, hidden from active lists.
+# Archivált termék: a múltbeli adatok miatt megmarad, de az aktív listákban nem látszik.
 my @ARCHIVED_PRODUCTS = (
   ['ACC-023', 'Webkamera-tartó (kifutott modell)', 'Kábelek és kiegészítők', 1500, 2990, 0],
 );
 
-# type, name, tax number, e-mail, phone, contact, postal code, city, address
+# típus, név, adószám, e-mail, telefon, kapcsolattartó, irányítószám, város, cím
 my @PARTNERS = (
   [customer => 'Tech Solutions Kft.',          '10000001-2-41', 'beszerzes@techsolutions.example', '+36 1 555 0101', 'Varga Tamás',   '1117', 'Budapest',     'Infopark sétány 1.'],
   [customer => 'Digitális Iroda Zrt.',         '10000002-2-42', 'it@digitalisiroda.example',       '+36 1 555 0102', 'Fekete Júlia',  '1062', 'Budapest',     'Andrássy út 50.'],
@@ -89,7 +90,7 @@ sub run ($self, %opt) {
       die "Database already contains data. Use --reset to wipe and reseed it.\n";
     }
 
-    srand(2026);    # deterministic "random" order history
+    srand(2026);    # determinisztikus „véletlen” rendelési előzmények
     my $ids = {};
     $self->_insert_users($ids);
     $self->_insert_master_data($ids);
@@ -152,7 +153,7 @@ sub _insert_master_data ($self, $ids) {
       $sku, $name, $ids->{category}{$cat}, $buy, $sell, $reorder,
       ($archived ? 1 : 0), ($archived ? 1 : 0));
   }
-  # A few products added recently, so "new this month" is not empty.
+  # Néhány termék frissen felvettnek számít, hogy az „e havi új termékek” ne legyen üres.
   $db->execute(q{UPDATE products SET created_at = now() - interval '6 days'
                  WHERE sku IN ('MON-022', 'AUD-021', 'CAB-019')});
 
@@ -170,11 +171,11 @@ sub _insert_master_data ($self, $ids) {
     scalar @WAREHOUSES, scalar @CATEGORIES, @PRODUCTS + @ARCHIVED_PRODUCTS, scalar @PARTNERS);
 }
 
-# Build the order history in memory first. The stock receipts are then
-# derived from it so that the final on-hand quantities hit the targets.
+# Először memóriában állítjuk össze a rendelési előzményeket. A bevételezéseket
+# ebből vezetjük le, hogy a végső fizikai készlet pontosan a célértéket adja.
 sub _plan_orders ($self, $ids) {
   my %product = map { $_->[0] => $_ } @PRODUCTS;
-  my %target;    # "$sku/$wh" => target on hand
+  my %target;    # "$sku/$wh" => cél fizikai készlet
   for my $p (@PRODUCTS) {
     my $i = 0;
     $target{"$p->[0]/$_"} = $p->[6][$i++] for map { $_->[0] } @WAREHOUSES;
@@ -194,14 +195,14 @@ sub _plan_orders ($self, $ids) {
     push @{$order->{lines}}, {sku => $sku, qty => $qty, price => $product{$sku}[4]};
   };
 
-  # Featured example order from the specification.
+  # A specifikációban szereplő kiemelt mintarendelés.
   my $featured = {customer => 'Tech Solutions Kft.', warehouse => 'BUD', status => 'confirmed',
     age_min => 2 * 1440 + 300, lines => [], notes => 'Irodai munkaállomások bővítése'};
   $add_line->($featured, 'MON-001', 2);
   $add_line->($featured, 'KEY-002', 3);
   push @orders, $featured;
 
-  # A few fixed recent orders so every status shows up on the dashboard.
+  # Néhány rögzített friss rendelés, hogy minden állapot megjelenjen a dashboardon.
   for my $fixed (
     ['Kelet-Net Kft.',          'DEB', 'draft',      90,   [['NET-011', 2], ['CAB-018', 20]]],
     ['Duna Office Kft.',        'BUD', 'draft',      200,  [['LAP-008', 1], ['MOU-007', 5]]],
@@ -241,7 +242,7 @@ sub _plan_orders ($self, $ids) {
     push @orders, $order if @{$order->{lines}};
   }
 
-  @orders = sort { $b->{age_min} <=> $a->{age_min} } @orders;    # oldest first
+  @orders = sort { $b->{age_min} <=> $a->{age_min} } @orders;    # a legrégebbi elöl
   return {orders => \@orders, target => \%target, issued => \%issued, reserved => \%reserved};
 }
 
@@ -249,7 +250,7 @@ sub _insert_stock ($self, $ids, $plan) {
   my $db    = $self->db;
   my $admin = $ids->{user}{admin};
   my $staff = $ids->{user}{staff};
-  my %net   = %{$plan->{target}};    # running "what the receipt must cover"
+  my %net   = %{$plan->{target}};    # folyamatosan számolt „ennyit kell lefednie a bevételezésnek”
   $net{$_} += $plan->{issued}{$_} for keys %{$plan->{issued}};
 
   my $movement = sub (%m) {
@@ -262,7 +263,7 @@ sub _insert_stock ($self, $ids, $plan) {
       $m{ref_type}, $m{ref_id}, $m{group}, $m{corrects}, $m{by} // $staff, $m{age_min});
   };
 
-  # Inter-warehouse transfer 30 days ago: BUD -> DEB, 4 switches.
+  # Raktárak közötti átvezetés 30 napja: BUD -> DEB, 4 db switch.
   my $group = $db->select_value('SELECT gen_random_uuid()');
   $movement->(sku => 'NET-013', wh => 'BUD', type => 'transfer_out', qty => -4, group => $group,
     reason => 'Áthelyezés Debrecenbe (regionális hiány)', age_min => 30 * 1440);
@@ -271,7 +272,7 @@ sub _insert_stock ($self, $ids, $plan) {
   $net{'NET-013/BUD'} += 4;
   $net{'NET-013/DEB'} -= 4;
 
-  # Opening receipts 95 days ago, split across suppliers.
+  # Nyitó bevételezések 95 napja, a szállítók között szétosztva.
   my @suppliers = @{$ids->{suppliers}};
   my $i = 0;
   for my $key (sort keys %net) {
@@ -283,7 +284,7 @@ sub _insert_stock ($self, $ids, $plan) {
       ref_id => $ids->{partner}{$supplier}, age_min => 95 * 1440);
   }
 
-  # A mistaken receipt and its correction: the ledger is never edited.
+  # Egy hibás bevételezés és a korrekciója: a mozgásnaplót soha nem módosítjuk.
   my $wrong = $movement->(sku => 'CAB-018', wh => 'SZE', type => 'receipt', qty => 10,
     reason => 'Bevételezés (szállítólevél: SZL-2026-0412)', ref_type => 'partner',
     ref_id => $ids->{partner}{'NetLine Nagykereskedés Kft.'}, age_min => 20 * 1440);
@@ -291,7 +292,7 @@ sub _insert_stock ($self, $ids, $plan) {
     reason => 'Téves bevételezés sztornója: a tétel nem érkezett meg', by => $admin,
     age_min => 20 * 1440 - 90);
 
-  # Balance rows: every product/warehouse pair that has ever moved.
+  # Egyenlegsorok minden olyan termék–raktár párra, amelynek valaha volt mozgása.
   $db->execute(q{
     INSERT INTO stock_balances (product_id, warehouse_id, quantity_on_hand)
     SELECT product_id, warehouse_id, 0 FROM stock_movements GROUP BY 1, 2});
@@ -306,7 +307,9 @@ sub _insert_orders ($self, $ids, $plan) {
     my $number = sprintf 'ORD-2026-%03d', ++$n;
     my $status = $o->{status};
     my $age    = $o->{age_min};
-    # Decimal arithmetic, like the database's NUMERIC line totals.
+    # Decimális aritmetika, ugyanúgy, mint az adatbázis NUMERIC sorösszegei. Azért
+    # itt számolunk, mert egy utólagos UPDATE a trigger miatt felülírná a
+    # demóadathoz beállított updated_at értéket.
     my $total = Math::BigFloat->new(0);
     $total->badd(Math::BigFloat->new($_->{price})->bmul($_->{qty})) for @{$o->{lines}};
     my $confirm_age = $age - 120;
@@ -344,8 +347,8 @@ sub _insert_orders ($self, $ids, $plan) {
         :                                           undef;
       next unless $reservation_status;
 
-      # Balance row may not exist yet for released reservations of
-      # pairs that never moved; create it empty.
+      # Felszabadított foglalásnál előfordulhat, hogy a termék–raktár párnak még
+      # nincs egyenlegsora (sosem volt mozgása); ilyenkor üresen létrehozzuk.
       $db->execute(q{INSERT INTO stock_balances (product_id, warehouse_id) VALUES (?, ?)
                      ON CONFLICT DO NOTHING}, $product_id, $warehouse_id);
       $db->execute(
@@ -367,7 +370,7 @@ sub _insert_orders ($self, $ids, $plan) {
   }
   $db->execute(q{SELECT setval('sales_order_number_seq', ?)}, $n);
 
-  # Derive balances from the ledger and the active reservations.
+  # Az egyenlegeket a mozgásnaplóból és az aktív foglalásokból számoljuk ki.
   $db->execute(q{
     UPDATE stock_balances b
        SET quantity_on_hand  = COALESCE((SELECT sum(m.quantity) FROM stock_movements m

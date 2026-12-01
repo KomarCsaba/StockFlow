@@ -1,16 +1,18 @@
 package StockFlow::Repository::StockRepository;
 use Mojo::Base -base, -signatures;
 
-# SQL for stock balances and the movement ledger. The locking helpers are
-# the heart of the concurrency story: every quantity change goes through
-# lock_balances(), which takes row locks in a fixed order.
+# A készletegyenlegek és a mozgásnapló SQL-je. A párhuzamosság kezelésének
+# kulcsa a zároló segédfüggvény: minden mennyiségváltozás a lock_balances()
+# hívással kezdődik, amely rögzített sorrendben vesz sorzárakat.
 
 has 'db';
 
-# Create missing balance rows (empty), then lock all of them with
-# SELECT ... FOR UPDATE ordered by (product_id, warehouse_id). A fixed lock
-# order means two transactions touching the same rows queue up instead of
-# deadlocking. Returns { "product_id/warehouse_id" => row }.
+# Létrehozza a hiányzó (üres) egyenlegsorokat, majd mindet zárolja egy
+# (product_id, warehouse_id) szerint rendezett SELECT ... FOR UPDATE-tel.
+# Az INSERT ... ON CONFLICT DO NOTHING miatt párhuzamos tranzakciók sem hoznak létre
+# duplikált sort. A rögzített zárolási sorrend miatt az ugyanazokat a sorokat
+# érintő tranzakciók sorba állnak, ahelyett hogy deadlockba futnának.
+# Visszatérési érték: { "product_id/warehouse_id" => sor }.
 sub lock_balances ($self, @pairs) {
   return {} unless @pairs;
   my %seen;
@@ -67,7 +69,8 @@ sub corrected_quantity ($self, $movement_id) {
 
 our %MOVEMENT_TYPES = map { $_ => 1 } qw(receipt issue transfer_out transfer_in correction);
 
-# Journal query. %f: q, product_id, warehouse_id, type, date_from, date_to, limit, offset
+# Mozgásnapló lekérdezése. Szűrők (%f): q, product_id, warehouse_id, type,
+# date_from, date_to, limit, offset
 sub search_movements ($self, %f) {
   my (@where, @bind);
   if (length($f{q} // '')) {
@@ -106,8 +109,8 @@ sub search_movements ($self, %f) {
       ORDER BY m.created_at DESC, m.id DESC
       LIMIT ? OFFSET ?",
     @bind, $f{limit} // 50, $f{offset} // 0);
-  # The window count only exists on returned rows; a page past the end
-  # still needs the real total so the client can step back.
+  # A count(*) OVER () csak a visszaadott sorokon létezik; az utolsó utáni
+  # oldalhoz is kell a valós összesen érték, hogy a kliens vissza tudjon lapozni.
   my $total = @$rows ? $rows->[0]{total_count} : $self->db->select_value(
     "SELECT count(*) FROM stock_movements m JOIN products p ON p.id = m.product_id $where", @bind);
   delete $_->{total_count} for @$rows;

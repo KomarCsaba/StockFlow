@@ -28,7 +28,7 @@ import { insufficientStockMessage } from "./order-messages";
 
 interface Props {
   open: boolean;
-  /** null: new order; otherwise a draft to edit. */
+  /** null: új rendelés; egyébként a szerkesztendő piszkozat. */
   order: OrderDetail | null;
   onOpenChange: (open: boolean) => void;
   onSaved: (order: OrderDetail) => void;
@@ -79,14 +79,14 @@ function OrderForm({ order, onCancel, onSaved }: { order: OrderDetail | null; on
 
   const activeWarehouses = warehouses.data?.data.filter((w) => w.is_active) ?? [];
   const warehouseValue = warehouse || (activeWarehouses[0] ? String(activeWarehouses[0].id) : "");
-  // The archived customer of an old draft still has to show up in the list.
+  // Egy régi piszkozat archivált vevőjének is meg kell jelennie a listában.
   const customerOptions = customers.data?.data ?? [];
   const showCurrentCustomer = order && !customerOptions.some((c) => c.id === order.customer_id);
 
   const update = (key: number, patch: Partial<Line>) =>
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
 
-  // Display only: the server computes the stored line totals and the order total.
+  // Csak megjelenítéshez: a tárolt sorösszegeket és a végösszeget a szerver számolja.
   const preview = lines.reduce((sum, l) => {
     const q = Number(l.quantity);
     const p = Number(l.unitPrice || l.product?.sale_price || 0);
@@ -133,7 +133,7 @@ function OrderForm({ order, onCancel, onSaved }: { order: OrderDetail | null; on
       toast.success(`${confirmed.order_number} visszaigazolva, a készlet lefoglalva.`);
       onSaved(confirmed);
     } catch (err) {
-      // The draft is saved either way; say why it could not be confirmed.
+      // A piszkozat mindenképp mentésre kerül; megmondjuk, miért nem sikerült visszaigazolni.
       toast.error(
         `${saved.order_number} piszkozatként mentve, de nem igazolható vissza: ` +
           (err instanceof ApiError && err.code === "insufficient_stock" ? insufficientStockMessage(err) : errorMessage(err)),

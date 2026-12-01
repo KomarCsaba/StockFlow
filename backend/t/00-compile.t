@@ -1,3 +1,4 @@
+# Füstteszt: minden lib/ alatti modul hiba nélkül betölthető.
 use Test2::V0;
 use Mojo::File qw(curfile);
 use lib curfile->dirname->sibling('lib')->to_string;

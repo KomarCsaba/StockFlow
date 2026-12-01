@@ -1,3 +1,6 @@
+# Készletműveletek: bevételezés, átvezetés, korrekció, valamint egy valódi
+# párhuzamossági teszt, amely külön folyamatokból bizonyítja, hogy egyidejű
+# átvezetések sem vihetik negatívba a szabad készletet.
 use Test2::V0;
 use experimental qw(signatures);
 use Mojo::File qw(curfile);
@@ -88,7 +91,7 @@ subtest 'receipt' => sub {
 };
 
 subtest 'transfer' => sub {
-  # KEY-002 in BUD: 12 on hand, 3 reserved by the confirmed example order => 9 free
+  # KEY-002 a BUD raktárban: 12 fizikai, ebből 3-at a visszaigazolt mintarendelés foglal => 9 szabad
   $t->post_ok('/api/v1/stock/transfers', \%h, json => {from_warehouse_id => $wid{BUD}, to_warehouse_id => $wid{BUD},
     lines => [{product_id => $pid{'KEY-002'}, quantity => 1}]})->status_is(422)
     ->json_is('/error/details/to_warehouse_id' => 'same_as_source');
@@ -99,7 +102,7 @@ subtest 'transfer' => sub {
     ->json_is('/error/details/lines/0/available' => 9, 'reserved units are not transferable');
   is balance('KEY-002', 'BUD')->{on_hand}, 12, 'failed transfer changed nothing';
 
-  # Multi-line transfer where the second line fails: all or nothing.
+  # Többtételes átvezetés, ahol a második tétel hibás: mindent vagy semmit.
   $t->post_ok('/api/v1/stock/transfers', \%h, json => {from_warehouse_id => $wid{BUD}, to_warehouse_id => $wid{SZE},
     lines => [{product_id => $pid{'NET-013'}, quantity => 5}, {product_id => $pid{'MOU-003'}, quantity => 1}]})
     ->status_is(409)->json_is('/error/details/lines/0/sku' => 'MOU-003');
@@ -142,7 +145,7 @@ subtest 'corrections' => sub {
 };
 
 subtest 'concurrent transfers cannot oversell' => sub {
-  # NET-011 in DEB: give it exactly 10 free units.
+  # NET-011 a DEB raktárban: pontosan 10 szabad darabra állítjuk.
   my $start = balance('NET-011', 'DEB');
   my $admin = $db->select_value(q{SELECT id FROM users WHERE role = 'admin'});
   StockFlow::Service::InventoryService->new(db => $db, stock => StockFlow::Repository::StockRepository->new(db => $db),
@@ -152,14 +155,15 @@ subtest 'concurrent transfers cannot oversell' => sub {
       {user_id => $admin}) if $start->{on_hand} - $start->{reserved} != 10;
   is balance('NET-011', 'DEB')->{on_hand} - balance('NET-011', 'DEB')->{reserved}, 10, '10 free units';
 
-  # The parent holds the row lock, so both children reach SELECT ... FOR UPDATE
-  # and wait there together; then the lock is released and they race.
+  # A szülőfolyamat tartja a sorzárat, így mindkét gyerekfolyamat eljut a
+  # SELECT ... FOR UPDATE-ig, és ott együtt várakozik; a zár elengedése után
+  # valóban egyszerre versenyeznek.
   my $gate = StockFlow::Database->from_url($ENV{STOCKFLOW_TEST_DATABASE_URL});
   $gate->dbh->begin_work;
   $gate->select_value('SELECT 1 FROM stock_balances WHERE product_id = ? AND warehouse_id = ? FOR UPDATE',
     $pid{'NET-011'}, $wid{DEB});
 
-  $db->disconnect;    # children must not share the parent's socket
+  $db->disconnect;    # a gyerekfolyamatok nem használhatják a szülő socketjét
   my @kids;
   for my $target (qw(BUD SZE)) {
     my $pid = fork // die "fork: $!";
@@ -182,10 +186,10 @@ subtest 'concurrent transfers cannot oversell' => sub {
     push @kids, $pid;
   }
 
-  # Wait until both children are blocked on the row lock.
+  # Megvárjuk, amíg mindkét gyerekfolyamat a sorzárra várakozik.
   my $waiting = 0;
   for (1 .. 100) {
-    $gate->select_value('SELECT pg_stat_clear_snapshot()');    # stats are cached per transaction
+    $gate->select_value('SELECT pg_stat_clear_snapshot()');    # a statisztikát tranzakciónként gyorsítótárazza
     $waiting = $gate->select_value(q{SELECT count(*) FROM pg_stat_activity
                                       WHERE datname = current_database() AND wait_event_type = 'Lock'});
     last if $waiting >= 2;

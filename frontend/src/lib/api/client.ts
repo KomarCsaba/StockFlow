@@ -1,7 +1,7 @@
 import type { ApiErrorBody } from "@/types/api";
 
-// All business logic lives in the Perl backend. This client only moves JSON
-// over the same-origin /api proxy and handles the CSRF handshake.
+// Minden üzleti logika a Perl backendben van. Ez a kliens csak JSON-t továbbít a
+// same-origin /api proxyn keresztül, és kezeli a CSRF-tokent.
 
 const API_BASE = "/api/v1";
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -50,13 +50,13 @@ async function request<T>(method: string, path: string, body?: unknown, retried 
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     const err = (data as ApiErrorBody | null)?.error;
-    // The session may have expired and taken the token with it: refresh once.
+    // Lejárhatott a session, és vele együtt a token is: egyszer újrakérjük.
     if (err?.code === "csrf_failed" && !retried) {
       csrfToken = null;
       return request<T>(method, path, body, true);
     }
-    // Session ended elsewhere (logout, password change, deactivation):
-    // tell the auth provider so the app returns to the login page.
+    // A session máshol véget ért (kijelentkezés, jelszócsere, inaktiválás):
+    // szólunk az AuthProvidernek, hogy az alkalmazás visszatérjen a bejelentkezéshez.
     if (res.status === 401 && !path.startsWith("/auth/") && typeof window !== "undefined") {
       window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
     }

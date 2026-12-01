@@ -1,4 +1,4 @@
--- 004: sales orders, order lines and stock reservations
+-- 004: vevői rendelések, rendeléstételek és készletfoglalások
 CREATE SEQUENCE sales_order_number_seq;
 
 CREATE TABLE sales_orders (
@@ -54,7 +54,7 @@ CREATE TABLE stock_reservations (
         REFERENCES stock_balances (product_id, warehouse_id) ON DELETE RESTRICT,
     CONSTRAINT stock_reservations_closed_ts CHECK ((status = 'active') = (closed_at IS NULL))
 );
--- An order line can hold at most one active reservation at a time.
+-- Egy rendeléstételnek egyszerre legfeljebb egy aktív foglalása lehet.
 CREATE UNIQUE INDEX stock_reservations_active_item_uq
     ON stock_reservations (order_item_id) WHERE status = 'active';
 CREATE INDEX stock_reservations_balance_idx

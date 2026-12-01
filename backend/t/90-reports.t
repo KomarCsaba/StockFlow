@@ -1,3 +1,5 @@
+# Dashboard és riportok: időszakok, napi/havi bontás, raktárszűrő,
+# CSV-exportok (formula injection, sorlimit nélkül) és decimális pontosság.
 use Test2::V0;
 use experimental qw(signatures);
 use Mojo::File qw(curfile);
@@ -65,13 +67,13 @@ subtest 'sales report' => sub {
                          WHERE status = 'fulfilled' AND (fulfilled_at AT TIME ZONE 'Europe/Budapest')::date
                                BETWEEN ?::date AND ?::date GROUP BY customer_id) x}, $r->{period}{date_from}, $today);
 
-  # A long range is bucketed by month.
+  # Hosszú időszaknál havi bontás jár.
   my $from = $db->select_value(q{SELECT (?::date - 199)::text}, $today);
   $t->get_ok("/api/v1/reports/sales?date_from=$from&date_to=$today")->status_is(200)
     ->json_is('/data/period/bucket' => 'month');
   ok scalar @{$t->tx->res->json('/data/series')} <= 8, 'monthly buckets';
 
-  # Warehouse filter narrows the figures.
+  # A raktárszűrő szűkíti a számokat.
   my $bud = $db->select_value(q{SELECT id FROM warehouses WHERE code = 'BUD'});
   $t->get_ok("/api/v1/reports/sales?warehouse_id=$bud")->status_is(200);
   ok $t->tx->res->json('/data/totals/revenue') <= $r->{totals}{revenue};
@@ -109,13 +111,13 @@ subtest 'CSV exports' => sub {
   $t->get_ok('/api/v1/reports/low-stock/export')->status_is(200);
   is scalar(split /\r\n/, $t->tx->res->body) - 1, $t->get_ok('/api/v1/dashboard')->tx->res->json('/data/kpis/low_stock_count');
 
-  # Formula injection: a product name starting with "=" is neutralised.
+  # Formula injection: az "=" jellel kezdődő terméknév ártalmatlanítva kerül a fájlba.
   $db->execute(q{UPDATE products SET name = '=HYPERLINK("x")' WHERE sku = 'ACC-023'});
   $db->execute(q{UPDATE products SET is_archived = false, archived_at = NULL, reorder_level = 1000 WHERE sku = 'ACC-023'});
   $t->get_ok('/api/v1/reports/low-stock/export')->status_is(200)
     ->content_like(qr/;"'=HYPERLINK\(""x""\)";/, 'quoted and prefixed');
 
-  # No row cap: 150 products below their reorder level are all exported.
+  # Nincs sorlimit: mind a 150, újrarendelési szint alatti termék bekerül az exportba.
   my $cat = $db->select_value('SELECT id FROM categories LIMIT 1');
   $db->execute(q{INSERT INTO products (sku, name, category_id, reorder_level)
                  SELECT 'BULK-' || lpad(g::text, 3, '0'), 'Tömeges teszttermék ' || g, ?, 5
@@ -129,7 +131,7 @@ subtest 'CSV exports' => sub {
 };
 
 subtest 'decimal precision' => sub {
-  # 0.1 + 0.2 style sums: prices that drift in binary floating point.
+  # 0.1 + 0.2 típusú összegek: olyan árak, amelyek bináris lebegőpontos számolásnál elcsúsznak.
   my $cat = $db->select_value('SELECT id FROM categories LIMIT 1');
   my $wh  = $db->select_value(q{SELECT id FROM warehouses WHERE code = 'SZE'});
   my @ids;
@@ -148,7 +150,7 @@ subtest 'decimal precision' => sub {
   $t->get_ok('/api/v1/dashboard')->status_is(200)->json_is('/data/kpis/stock_value' => $sql_total);
   like $sql_total, qr/^\d+\.\d{2}\z/, 'two decimals, as a string';
 
-  # Average order value: rounded in NUMERIC, not via floating point.
+  # Átlagos rendelési érték: NUMERIC típusban kerekítve, nem lebegőpontosan.
   my $r = $t->get_ok('/api/v1/reports/sales')->tx->res->json('/data/totals');
   is $r->{average_order}, $db->select_value('SELECT round(?::numeric / ?, 2)::numeric(14,2)', $r->{revenue}, $r->{orders});
 

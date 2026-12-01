@@ -20,7 +20,7 @@ interface Props {
   productId: number | null;
   onOpenChange: (open: boolean) => void;
   canWrite: boolean;
-  /** Bumped by the parent after a change so the sheet refetches. */
+  /** A szülő módosítás után növeli, hogy a panel újratöltse az adatokat. */
   version: number;
   onEdit: (p: ProductDetail) => void;
   onArchive: (p: ProductDetail) => void;

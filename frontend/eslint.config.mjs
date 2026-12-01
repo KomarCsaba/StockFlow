@@ -5,9 +5,9 @@ import nextTs from "eslint-config-next/typescript";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
-  // Override default ignores of eslint-config-next.
+  // Az eslint-config-next alapértelmezett kizárási listájának felülírása.
   globalIgnores([
-    // Default ignores of eslint-config-next:
+    // Az eslint-config-next alapértelmezett kizárásai:
     ".next/**",
     "out/**",
     "build/**",

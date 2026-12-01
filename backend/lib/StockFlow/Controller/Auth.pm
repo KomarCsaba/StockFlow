@@ -14,7 +14,7 @@ sub login ($c) {
     $c->tx->remote_address);
 
   $c->session(user_id => $user->{id}, sv => delete $user->{session_version});
-  $c->session(csrf_token => _new_token());    # rotate the token on privilege change
+  $c->session(csrf_token => _new_token());    # jogosultságváltáskor új CSRF-token
   $c->render(json => {user => $user, csrf_token => $c->session('csrf_token')});
 }
 
@@ -35,7 +35,8 @@ sub update_me ($c) {
   $c->render(json => {user => $c->service->users->update_profile($c->json_body, $c->actor)});
 }
 
-# Revokes every other session; this one is kept by storing the new version.
+# Minden más sessiont érvénytelenít; ez a session az új verzió eltárolásával
+# érvényes marad.
 sub change_password ($c) {
   my $version = $c->service->users->change_password($c->json_body, $c->actor);
   $c->session(sv => $version);

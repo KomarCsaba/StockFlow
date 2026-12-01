@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 
-// Every run starts from the same deterministic demo data.
+// Minden futás ugyanabból a determinisztikus demóadat-állapotból indul.
 export default function globalSetup() {
   if (process.env.E2E_SKIP_SEED) return;
   if (!process.env.STOCKFLOW_DATABASE_URL) {

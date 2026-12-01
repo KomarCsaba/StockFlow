@@ -10,11 +10,12 @@ use StockFlow::Migrator;
 
 our @EXPORT_OK = qw(test_db reset_database test_app login);
 
-# Backend tests run against a real PostgreSQL database. Point
-# STOCKFLOW_TEST_DATABASE_URL at a throwaway database: it is wiped.
+# A backend tesztek valódi PostgreSQL-adatbázison futnak. A
+# STOCKFLOW_TEST_DATABASE_URL egy eldobható adatbázisra mutasson, mert a
+# tesztek teljesen törlik a tartalmát.
 my $URL = $ENV{STOCKFLOW_TEST_DATABASE_URL};
 
-$ENV{STOCKFLOW_ARGON2_MEMORY} //= '1M';    # fast hashing in tests
+$ENV{STOCKFLOW_ARGON2_MEMORY} //= '1M';    # gyors hash-elés a tesztekben
 $ENV{MOJO_LOG_LEVEL}          //= 'fatal';
 
 sub test_db () {
@@ -22,7 +23,7 @@ sub test_db () {
   return StockFlow::Database->from_url($URL);
 }
 
-# Drop everything and apply all migrations from scratch.
+# Mindent töröl, és az összes migrációt az elejéről lefuttatja.
 sub reset_database ($db = test_db()) {
   $db->execute('DROP SCHEMA public CASCADE');
   $db->execute('CREATE SCHEMA public');
@@ -41,8 +42,8 @@ sub test_app () {
   return $t;
 }
 
-# Logs in through the real endpoints and returns the CSRF token to send
-# with subsequent state-changing requests.
+# A valódi endpointokon keresztül jelentkezik be, és visszaadja a CSRF-tokent,
+# amelyet a további állapotváltoztató kéréseknél küldeni kell.
 sub login ($t, $email, $password = 'demo1234') {
   my $csrf = $t->get_ok('/api/v1/auth/csrf')->tx->res->json('/csrf_token');
   $t->post_ok('/api/v1/auth/login', {'X-CSRF-Token' => $csrf},

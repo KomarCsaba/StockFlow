@@ -1,3 +1,5 @@
+# Az API általános viselkedése: health check, JSON 404, CSRF-védelem,
+# hibás kéréstörzsek kezelése és a session cookie biztonsági beállításai.
 use Test2::V0;
 use Mojo::File qw(curfile);
 use lib curfile->dirname->sibling('lib')->to_string, curfile->dirname->child('lib')->to_string;

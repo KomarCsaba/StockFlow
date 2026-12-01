@@ -232,7 +232,7 @@ function Kpi({
   );
 }
 
-/** Change vs the previous period: arrow + sign + text, never color alone. */
+/** Változás az előző időszakhoz képest: nyíl + előjel + szöveg, soha nem csak szín (akadálymentesség). */
 export function Change({ value, suffix }: { value: number | null; suffix: string }) {
   if (value === null) return <span>Az előző időszakban nem volt forgalom</span>;
   const up = value >= 0;

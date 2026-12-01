@@ -22,7 +22,7 @@ test("order lifecycle: refused confirmation, edit, reserve, fulfil", async ({ pa
   await dialog.getByLabel("Mennyiség").fill(String(before + 5));
   await dialog.getByRole("button", { name: "Mentés és visszaigazolás" }).click();
 
-  // More than the free stock: saved as a draft, confirmation refused.
+  // A szabad készletnél többet kérünk: piszkozatként mentődik, a visszaigazolás elutasul.
   await expect(toast(page)).toContainText(`kért: ${before + 5}, szabad: ${before}`);
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByText("Piszkozat", { exact: true })).toBeVisible();
@@ -46,7 +46,7 @@ test("order lifecycle: refused confirmation, edit, reserve, fulfil", async ({ pa
   await expect(toast(page)).toContainText(`${number} teljesítve`);
   await expect(page.getByRole("dialog").getByText("Teljesítve, készlet kiadva")).toBeVisible();
 
-  // Reserved units became an issue: free stock stays at before - 2.
+  // A foglalt mennyiségből kiadás lett: a szabad készlet a kiinduló érték - 2 marad.
   expect(await freeStock(page, "KEY-002")).toBe(before - 2);
   await page.goto("/stock-movements");
   await expect(page.getByRole("row", { name: new RegExp(`Rendelés teljesítése: ${number}`) })).toBeVisible();

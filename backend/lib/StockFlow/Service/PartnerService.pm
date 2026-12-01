@@ -5,8 +5,8 @@ use Mojo::JSON ();
 use StockFlow::Error;
 use StockFlow::Validator qw(validate);
 
-# Customers and suppliers. Same shape as ProductService: validation, rules,
-# row locks and audit, independent of the web layer.
+# Vevők és szállítók. Felépítése a ProductService-ével azonos: validálás,
+# üzleti szabályok, sorzárolás és audit, a webes rétegtől függetlenül.
 
 has 'db';
 has 'partners';    # StockFlow::Repository::PartnerRepository
@@ -26,7 +26,7 @@ my %RULES = (
   notes        => {type => 'text', max => 2000},
 );
 
-# Hungarian tax number: 8 digits, VAT code (1-5), 2-digit county code.
+# Magyar adószám: 8 számjegy, ÁFA-kód (1–5), kétjegyű területi kód.
 my $HU_TAX = qr/^\d{8}-[1-5]-\d{2}$/;
 
 sub search ($self, %q) { $self->partners->search(%q) }

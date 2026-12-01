@@ -1,10 +1,12 @@
+# A CSV-író egységtesztje: formula injection elleni védelem, idézőjelezés,
+# típusos számoszlopok, pontosvessző, CRLF és UTF-8 BOM.
 use Test2::V0;
 use Mojo::File qw(curfile);
 use lib curfile->dirname->sibling('lib')->to_string;
 use Mojo::Util qw(decode);
 use StockFlow::CSV qw(csv_document csv_text_cell);
 
-# Every way a cell can turn into a formula in Excel, LibreOffice or Sheets.
+# Minden mód, ahogy egy cellából képlet lehet Excelben, LibreOffice-ban vagy Google Táblázatokban.
 my @dangerous = (
   '=1+1', '+1+1', '-1+1', '@SUM(A1)', '=HYPERLINK("http://x","y")', q{=cmd|' /C calc'!A0},
   "\t=1+1", "\r=1+1", "\n=1+1", '  =1+1', "\x{3000}=1", "\x{FF1D}1+1", "\x{FF0B}1", "\x{FF0D}1", "\x{FF20}A1",

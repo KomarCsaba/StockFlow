@@ -11,9 +11,10 @@ interface Result<T> {
 }
 
 /**
- * Minimal data hook: GETs `path` (skips when null), exposes loading/error and
- * a reload(). The previous data stays visible while a new request runs, and
- * responses for an outdated path are ignored.
+ * Minimális adatlekérő hook: GET kérést küld a `path` címre (null esetén kihagyja),
+ * és visszaadja a betöltési/hiba állapotot, valamint egy reload() függvényt. Új
+ * kérés közben az előző adat látható marad, az elavult path-ra érkező válaszokat
+ * pedig figyelmen kívül hagyja.
  */
 export function useApi<T>(path: string | null) {
   const [tick, setTick] = useState(0);

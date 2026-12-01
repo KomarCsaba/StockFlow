@@ -8,10 +8,10 @@ use Time::Seconds qw(ONE_DAY);
 use StockFlow::Error;
 use StockFlow::Validator qw(validate);
 
-# Dashboard and report figures. The SQL aggregates live in ReportRepository;
-# this layer decides the periods, the comparison with the previous period
-# and the derived numbers (average order value, change in percent), so the
-# frontend only formats what it receives.
+# A dashboard és a riportok számai. Az SQL-aggregálás a ReportRepository-ban
+# van; ez a réteg határozza meg az időszakokat, az előző időszakkal való
+# összevetést és a származtatott értékeket (százalékos változás), így a
+# frontend csak formázza a kapott adatokat.
 
 has 'reports';   # StockFlow::Repository::ReportRepository
 
@@ -50,7 +50,7 @@ sub sales ($self, $input) {
   my $totals = $self->reports->sales_totals($from, $to, %f);
   my $prev   = $self->reports->sales_totals($prev_from, $prev_to, %f);
 
-  # Daily bars stay readable up to about three months; beyond that, monthly.
+  # Napi bontás kb. három hónapig marad olvasható; ennél hosszabb időszakra havi.
   my $bucket = $days > 92 ? 'month' : 'day';
   return {
     period   => {date_from => $from, date_to => $to, days => $days, bucket => $bucket,
@@ -65,14 +65,14 @@ sub sales ($self, $input) {
   };
 }
 
-# Every product sold in the period, for the CSV export.
+# Az időszakban eladott összes termék, a CSV-exporthoz (nincs darabszám-korlát).
 sub sales_by_product ($self, $input) {
   my ($from, $to, $days, %f) = $self->_period($input);
   return {date_from => $from, date_to => $to,
     rows => $self->reports->top_products($from, $to, %f, limit => undef)};
 }
 
-# Either an explicit date_from/date_to range or "the last N days" (default 90).
+# Vagy explicit date_from/date_to tartomány, vagy „az utolsó N nap” (alapból 90).
 sub _period ($self, $input) {
   my $today = $self->reports->today;
   my $last = validate({days => $input->{days}}, {days => {type => 'int', min => 1, max => MAX_RANGE_DAYS, default => 90}});
@@ -101,8 +101,9 @@ sub inventory ($self) {
 
 sub low_stock_all ($self) { $self->reports->low_stock }
 
-# Percent change, rounded half up to one decimal; undef when there is no
-# base. Money arrives as decimal strings, so the arithmetic is decimal too.
+# Százalékos változás egy tizedesre kerekítve (a fél értéket nullától elfelé
+# kerekítjük); undef, ha nincs viszonyítási alap. A pénzösszegek decimális
+# stringként érkeznek, ezért Math::BigFloat-tal, lebegőpontos hiba nélkül számolunk.
 sub _change ($now, $before) {
   my $base = Math::BigFloat->new($before // 0);
   return undef if $base->is_zero;

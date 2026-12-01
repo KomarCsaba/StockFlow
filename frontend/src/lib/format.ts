@@ -2,7 +2,7 @@ const huf = new Intl.NumberFormat("hu-HU", { style: "currency", currency: "HUF",
 const int = new Intl.NumberFormat("hu-HU");
 const dateTime = new Intl.DateTimeFormat("hu-HU", { dateStyle: "medium", timeStyle: "short" });
 
-/** Display only: the API sends money as decimal strings. */
+/** Csak megjelenítéshez: az API a pénzösszegeket decimális stringként küldi. */
 export function formatHuf(value: string | number): string {
   return huf.format(Number(value));
 }
@@ -21,12 +21,12 @@ const longDate = new Intl.DateTimeFormat("hu-HU", { year: "numeric", month: "lon
 const monthShort = new Intl.DateTimeFormat("hu-HU", { month: "short", timeZone: "UTC" });
 const monthName = new Intl.DateTimeFormat("hu-HU", { year: "numeric", month: "long", timeZone: "UTC" });
 
-/** Axis ticks: "1,2 M Ft". */
+/** Tengelyfeliratok: "1,2 M Ft". */
 export function formatHufCompact(value: string | number): string {
   return `${compactHuf.format(Number(value))} Ft`;
 }
 
-/** A calendar day sent as YYYY-MM-DD (no time zone shift). */
+/** YYYY-MM-DD formában kapott naptári nap (időzóna-eltolás nélkül). */
 export function formatDay(ymd: string, style: "short" | "long" | "month" | "month-short" = "short"): string {
   const d = new Date(`${ymd}T00:00:00Z`);
   const f = { short: shortDate, long: longDate, month: monthName, "month-short": monthShort }[style];

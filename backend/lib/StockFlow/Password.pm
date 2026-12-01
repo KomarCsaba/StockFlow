@@ -6,8 +6,8 @@ use Exporter qw(import);
 
 our @EXPORT_OK = qw(hash_password verify_password random_bytes);
 
-# Argon2id with moderate cost parameters; tests may lower the cost through
-# STOCKFLOW_ARGON2_MEMORY to keep the suite fast.
+# Argon2id mérsékelt költségparaméterekkel. A tesztek a STOCKFLOW_ARGON2_MEMORY
+# változóval csökkenthetik a memóriaköltséget, hogy a tesztkészlet gyors maradjon.
 sub hash_password ($plain) {
   my $salt   = random_bytes(16);
   my $memory = $ENV{STOCKFLOW_ARGON2_MEMORY} // '64M';

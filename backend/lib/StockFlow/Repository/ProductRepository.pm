@@ -3,8 +3,9 @@ use Mojo::Base -base, -signatures;
 
 has 'db';
 
-# Columns a client may sort by, mapped to safe SQL expressions. Sorting is
-# the one place where user input ends up in SQL text, so it is whitelisted.
+# A kliens által választható rendezési oszlopok, biztonságos SQL-kifejezésekre
+# leképezve. A rendezés az egyetlen hely, ahol felhasználói bemenet az SQL
+# szövegébe kerülne, ezért csak ebből a fehérlistából választhat.
 our %SORTABLE = (
   sku                => 'sku',
   name               => 'lower(name)',
@@ -35,8 +36,8 @@ my $WITH_STATUS = qq{
     FROM ($BASE) base
 };
 
-# %f: q, category_id, status (active|archived|all), stock_status,
-#     sort, order, limit, offset
+# Szűrők (%f): q, category_id, status (active|archived|all), stock_status,
+#              sort, order, limit, offset
 sub search ($self, %f) {
   my (@where, @bind);
 
@@ -78,7 +79,8 @@ sub find ($self, $id) {
   return $self->db->select_one("$WITH_STATUS WHERE id = ?", $id);
 }
 
-# Row lock used by every write so concurrent edits/archives serialise.
+# Sorzár, amelyet minden írás használ, hogy a párhuzamos szerkesztések és
+# archiválások sorban fussanak.
 sub lock ($self, $id) {
   return $self->db->select_one('SELECT * FROM products WHERE id = ? FOR UPDATE', $id);
 }
@@ -111,8 +113,8 @@ sub movements ($self, $id, $limit = 50) {
      LIMIT ?}, $id, $limit);
 }
 
-# True once any stock movement or order line references the product. From
-# then on it may only be archived, never physically deleted.
+# Igaz, ha bármely készletmozgás vagy rendeléstétel hivatkozik a termékre.
+# Ettől kezdve csak archiválható, fizikailag nem törölhető.
 sub has_history ($self, $id) {
   return $self->db->select_value(q{
     SELECT EXISTS (SELECT 1 FROM stock_movements   WHERE product_id = ?)

@@ -75,7 +75,7 @@ function PartnerForm({ partner, onCancel, onSaved }: Omit<Props, "open" | "onOpe
       toast.success(partner ? "Partner mentve." : "Partner létrehozva.");
       onSaved(res.data);
     } catch (err) {
-      // 409 = business rule (e.g. duplicate tax number): one clear message.
+      // 409 = üzleti szabály sérült (pl. foglalt adószám): egyetlen, egyértelmű üzenet.
       const fe = err instanceof ApiError && err.status === 409 ? {} : fieldErrors(err);
       setErrors(fe);
       if (Object.keys(fe).length === 0) setFormError(errorMessage(err));

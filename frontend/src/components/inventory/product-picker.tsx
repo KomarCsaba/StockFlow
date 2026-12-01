@@ -16,7 +16,7 @@ export interface PickedProduct {
   sale_price: string;
 }
 
-/** Type-ahead product search (active products only), keyboard friendly. */
+/** Gépelés közbeni termékkereső (csak aktív termékek), billentyűzettel is kezelhető. */
 export function ProductPicker({
   value,
   onChange,

@@ -154,7 +154,7 @@ export function OrderDetailSheet({ orderId, onOpenChange, canWrite, version, bus
   );
 }
 
-/** Reservation state of a line, or for drafts whether confirming would succeed right now. */
+/** Egy tétel foglalási állapota; piszkozatnál az, hogy a visszaigazolás most sikerülne-e. */
 function StockHint({ item, draft, status }: { item: OrderItem; draft: boolean; status: OrderDetail["status"] }) {
   if (item.reserved_for_order) {
     return <span className="block text-xs text-emerald-600 dark:text-emerald-400">{item.reserved_for_order} db lefoglalva</span>;

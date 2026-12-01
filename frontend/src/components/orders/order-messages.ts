@@ -6,7 +6,7 @@ interface ShortLine {
   available: number;
 }
 
-/** "Nincs elég szabad készlet: KEY-002 (kért: 5, szabad: 3)." from an insufficient_stock error. */
+/** Az insufficient_stock hibából ilyen üzenetet készít: "Nincs elég szabad készlet: KEY-002 (kért: 5, szabad: 3)." */
 export function insufficientStockMessage(err: ApiError, where = "a raktárban"): string {
   const lines = (err.details as unknown as { lines?: ShortLine[] } | undefined)?.lines ?? [];
   if (!lines.length) return "Nincs elég szabad készlet.";

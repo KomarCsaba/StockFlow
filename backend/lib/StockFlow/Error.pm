@@ -1,9 +1,9 @@
 package StockFlow::Error;
 use Mojo::Base 'Mojo::Exception', -signatures;
 
-# Domain/API error with an HTTP status and a stable machine-readable code.
-# Extends Mojo::Exception so Mojolicious passes it through untouched to the
-# exception renderer, where StockFlow::App turns it into a JSON error body.
+# Üzleti/API-hiba HTTP-státusszal és stabil, gépileg feldolgozható kóddal.
+# A Mojo::Exception leszármazottja, így a Mojolicious változatlanul továbbadja
+# a kivételkezelőnek, ahol a StockFlow::App JSON hibaválasszá alakítja.
 
 has status  => 500;
 has code    => 'internal_error';

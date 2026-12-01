@@ -5,16 +5,17 @@ use StockFlow::Error;
 use StockFlow::Password qw(hash_password verify_password);
 use StockFlow::Validator qw(validate);
 
-# User administration (admin only) and the user's own profile.
+# Felhasználókezelés (csak adminnak) és a saját profil kezelése.
 #
-# Rules:
-# - There is always at least one active admin: the last one cannot be
-#   demoted or deactivated (checked under a lock on the admin rows).
-# - Admins cannot demote or deactivate themselves; another admin must.
-# - Password policy: 10-200 characters, not the e-mail address, and a
-#   change needs the current password.
-# - A password change, deactivation or role change revokes the user's
-#   other sessions (session_version is bumped; see Controller::Security).
+# Szabályok:
+# - Mindig marad legalább egy aktív admin: az utolsót nem lehet lefokozni vagy
+#   inaktiválni (ezt az admin sorok zárolása mellett ellenőrizzük).
+# - Admin saját magát nem fokozhatja le és nem inaktiválhatja; ezt egy másik
+#   adminnak kell megtennie.
+# - Jelszószabály: 10–200 karakter, nem egyezhet az e-mail-címmel, saját
+#   jelszó cseréjéhez pedig a jelenlegi jelszó is kell.
+# - Jelszócsere, inaktiválás vagy szerepkörváltás után a felhasználó többi
+#   sessionje érvénytelen lesz (nő a session_version; lásd Controller::Security).
 
 has 'db';
 has 'users';   # StockFlow::Repository::UserRepository
@@ -31,7 +32,7 @@ sub create ($self, $input, $actor) {
     role      => {type => 'enum', values => \@ROLES, default => 'viewer'},
     password  => {type => 'string', required => 1, max => 200},
   });
-  $data->{password} = $input->{password};    # untrimmed: login compares the raw string
+  $data->{password} = $input->{password};    # nem trimmeljük: a login is a nyers stringet hasonlítja
   $self->_check_password($data->{password}, $data->{email}, 'password');
 
   my $user = $self->db->txn(sub {
@@ -53,8 +54,10 @@ sub update ($self, $id, $input, $actor) {
   }, partial => 1);
 
   return $self->db->txn(sub {
-    # Admin rows first (fixed order), then the target: the same order in
-    # every request, so two admins demoting each other can't deadlock.
+    # Először az admin sorok (rögzített sorrendben), utána a célfelhasználó:
+    # minden kérés ugyanebben a sorrendben zárol, így ha két admin egyszerre
+    # fokozza le egymást, nem lesz deadlock, és az egyik kérés már látja, hogy
+    # ő maradt az utolsó admin.
     my $admins  = $self->users->lock_active_admins;
     my $current = $self->users->lock($id) or StockFlow::Error->not_found('User not found');
 
@@ -87,7 +90,7 @@ sub update ($self, $id, $input, $actor) {
   });
 }
 
-# Admin sets a new password for someone else (e.g. forgotten password).
+# Admin új jelszót állít be egy másik felhasználónak (pl. elfelejtett jelszó esetén).
 sub reset_password ($self, $id, $input, $actor) {
   my $data = validate($input, {password => {type => 'string', required => 1, max => 200}});
   $data->{password} = $input->{password};
@@ -112,7 +115,8 @@ sub update_profile ($self, $input, $actor) {
   return $self->users->find_by_id($actor->{user_id});
 }
 
-# Returns the new session version so the caller can keep its own session.
+# Az új session-verziót adja vissza, hogy a hívó a saját sessionjét frissítve
+# bejelentkezve maradhasson, miközben a többi eszközén kilépteti a rendszer.
 sub change_password ($self, $input, $actor) {
   my $data = validate($input, {
     current_password => {type => 'string', required => 1, max => 200},

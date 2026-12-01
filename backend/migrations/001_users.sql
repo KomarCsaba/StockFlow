@@ -1,4 +1,4 @@
--- 001: users and roles
+-- 001: felhasználók és szerepkörök
 CREATE TABLE users (
     id             BIGSERIAL PRIMARY KEY,
     email          TEXT        NOT NULL,
@@ -13,10 +13,10 @@ CREATE TABLE users (
     CONSTRAINT users_email_not_blank CHECK (btrim(email) <> '')
 );
 
--- Case-insensitive unique e-mail without needing the citext extension.
+-- Kis- és nagybetűtől független egyedi e-mail-cím, a citext kiterjesztés nélkül.
 CREATE UNIQUE INDEX users_email_lower_uq ON users (lower(email));
 
--- Shared trigger function that keeps updated_at current.
+-- Közös trigger függvény, amely módosításkor frissíti az updated_at mezőt.
 CREATE FUNCTION set_updated_at() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN

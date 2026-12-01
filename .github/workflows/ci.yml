@@ -1,3 +1,6 @@
+# Folyamatos integráció: minden main ágra történő pushnál és pull requestnél fut.
+# Négy job: backend tesztek, frontend lint + build, Playwright E2E a teljes
+# rendszeren, és a Docker Compose stack füsttesztje.
 name: CI
 
 on:
@@ -6,6 +9,7 @@ on:
   pull_request:
 
 jobs:
+  # Perl tesztek valódi PostgreSQL 16 szolgáltatással.
   backend:
     name: Backend (Perl + PostgreSQL)
     runs-on: ubuntu-latest
@@ -38,6 +42,8 @@ jobs:
       - name: Run tests
         run: prove -l -r t
 
+  # A frontend lint és production build. Az üzleti logika a backendben van,
+  # ezért itt nincs külön egységteszt.
   frontend:
     name: Frontend (Next.js)
     runs-on: ubuntu-latest
@@ -55,6 +61,8 @@ jobs:
       - run: npm run lint
       - run: npm run build
 
+  # Böngészős végponttól végpontig tartó tesztek: a Playwright config indítja a
+  # Perl API-t és a lefordított Next.js szervert, a global-setup újratölti az adatbázist.
   e2e:
     name: End-to-end (Playwright)
     runs-on: ubuntu-latest
@@ -104,6 +112,8 @@ jobs:
           path: frontend/playwright-report
           retention-days: 7
 
+  # Felépíti és elindítja a docker compose stacket, majd a web konténeren
+  # keresztül ellenőrzi a health checket, a bejelentkezést (CSRF-fel) és a dashboard API-t.
   docker:
     name: Docker Compose stack
     runs-on: ubuntu-latest

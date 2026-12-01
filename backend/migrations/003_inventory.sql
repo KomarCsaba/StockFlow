@@ -1,7 +1,7 @@
--- 003: inventory (current balances + immutable movement ledger)
+-- 003: készlet (aktuális egyenlegek + módosíthatatlan mozgásnapló)
 
--- One row per (product, warehouse). This is the row we lock with
--- SELECT ... FOR UPDATE when reserving, issuing or transferring stock.
+-- (termék, raktár) páronként egy sor. Foglaláskor, kiadáskor és átvezetéskor
+-- ezt a sort zároljuk SELECT ... FOR UPDATE-tel.
 CREATE TABLE stock_balances (
     product_id         BIGINT      NOT NULL REFERENCES products (id) ON DELETE RESTRICT,
     warehouse_id       BIGINT      NOT NULL REFERENCES warehouses (id) ON DELETE RESTRICT,
@@ -9,7 +9,7 @@ CREATE TABLE stock_balances (
     quantity_reserved  INTEGER     NOT NULL DEFAULT 0 CHECK (quantity_reserved >= 0),
     updated_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (product_id, warehouse_id),
-    -- Last line of defence: the database itself refuses over-reservation.
+    -- Utolsó védelmi vonal: maga az adatbázis utasítja el a túlfoglalást.
     CONSTRAINT stock_balances_reserved_le_on_hand
         CHECK (quantity_reserved <= quantity_on_hand)
 );
@@ -19,8 +19,8 @@ CREATE TRIGGER stock_balances_set_updated_at
     BEFORE UPDATE ON stock_balances
     FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
--- Append-only ledger of physical stock changes. quantity is signed:
--- positive = stock in, negative = stock out.
+-- A fizikai készletváltozások csak bővíthető naplója. A quantity előjeles:
+-- pozitív = beérkezés, negatív = kiadás.
 CREATE TABLE stock_movements (
     id                    BIGSERIAL PRIMARY KEY,
     product_id            BIGINT      NOT NULL REFERENCES products (id) ON DELETE RESTRICT,
@@ -32,7 +32,7 @@ CREATE TABLE stock_movements (
     reason                TEXT        NOT NULL,
     reference_type        TEXT,
     reference_id          BIGINT,
-    -- Both legs of a transfer share the same group id.
+    -- Az átvezetés két lába (kimenő és bejövő mozgás) ugyanazt a csoportazonosítót kapja.
     transfer_group        UUID,
     corrects_movement_id  BIGINT      REFERENCES stock_movements (id) ON DELETE RESTRICT,
     created_by            BIGINT      NOT NULL REFERENCES users (id) ON DELETE RESTRICT,
@@ -55,8 +55,8 @@ CREATE INDEX stock_movements_warehouse_idx ON stock_movements (warehouse_id, cre
 CREATE INDEX stock_movements_reference_idx ON stock_movements (reference_type, reference_id)
     WHERE reference_type IS NOT NULL;
 
--- Ledger entries are never edited or deleted; mistakes are fixed with a
--- separate 'correction' movement.
+-- A napló sorai soha nem módosíthatók és nem törölhetők; a hibát külön
+-- 'correction' mozgással javítjuk. Ezt a trigger adatbázisszinten kikényszeríti.
 CREATE FUNCTION stock_movements_forbid_change() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN

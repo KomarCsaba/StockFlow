@@ -1,4 +1,5 @@
-// Shapes returned by the Perl API (backend/lib/StockFlow). Keep in sync.
+// A Perl API (backend/lib/StockFlow) által visszaadott adatszerkezetek. Az API
+// változásakor ezeket is frissíteni kell.
 
 export type Role = "admin" | "staff" | "viewer";
 
@@ -40,7 +41,7 @@ export interface Category {
   active_product_count: number;
 }
 
-/** Money values are decimal strings ("42990.00"), never floats. */
+/** A pénzösszegek decimális stringek ("42990.00"), soha nem lebegőpontos számok. */
 export interface Product {
   id: number;
   sku: string;
@@ -210,10 +211,10 @@ export interface OrderItem {
   quantity: number;
   unit_price: string;
   line_total: string;
-  /** Current stock of the order's warehouse, for every order. */
+  /** A rendelés raktárának aktuális készlete, minden rendelésnél. */
   quantity_on_hand: number;
   quantity_reserved: number;
-  /** This line's active reservation, while the order holds one. */
+  /** A tétel aktív foglalása, amíg a rendelésnek van ilyen. */
   reserved_for_order: number | null;
 }
 
@@ -236,7 +237,7 @@ export interface OrderList extends Paginated<Order> {
 }
 
 export interface SalesPoint {
-  /** YYYY-MM-DD; the first day of the month for monthly buckets. */
+  /** YYYY-MM-DD; havi bontásnál a hónap első napja. */
   date: string;
   revenue: string;
   orders: number;
@@ -262,7 +263,7 @@ export interface Dashboard {
     open_orders: { count: number; value: string; draft: number; confirmed: number; fulfilling: number };
     low_stock_count: number;
     revenue: string;
-    /** Percent vs the previous period of equal length; null without a base. */
+    /** Százalékos változás az azonos hosszúságú előző időszakhoz képest; null, ha nincs viszonyítási alap. */
     revenue_change: number | null;
     fulfilled_orders: number;
   };

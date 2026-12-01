@@ -1,3 +1,5 @@
+# Termék API: jogosultságok, listázás, szűrés, rendezés, létrehozás,
+# módosítás, archiválás és törlés szabályai, kategóriák.
 use Test2::V0;
 use experimental qw(signatures);
 use Mojo::File qw(curfile);
@@ -143,7 +145,7 @@ subtest 'update' => sub {
 };
 
 subtest 'archive rules' => sub {
-  my $mon = $id_of->('MON-001');    # on the confirmed example order
+  my $mon = $id_of->('MON-001');    # szerepel a visszaigazolt mintarendelésen
   $t->post_ok("/api/v1/products/$mon/archive", \%h)->status_is(409)
     ->json_is('/error/code' => 'product_in_open_orders')
     ->json_has('/error/details/orders/0');

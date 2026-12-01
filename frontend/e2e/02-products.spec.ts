@@ -18,7 +18,7 @@ test("create, find and archive a product", async ({ page }) => {
   await page.getByLabel("Termékek keresése").fill("e2e");
   const row = page.getByRole("row", { name: /E2E-001/ });
   await expect(row).toBeVisible();
-  await expect(page.getByRole("row")).toHaveCount(2); // header + our product
+  await expect(page.getByRole("row")).toHaveCount(2); // fejléc + a saját termékünk
 
   await row.getByRole("button", { name: /műveletek/ }).click();
   await page.getByRole("menuitem", { name: "Archiválás" }).click();

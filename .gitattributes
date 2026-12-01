@@ -1,4 +1,5 @@
-# Scripts run inside Linux containers: keep LF even on Windows checkouts.
+# A szkriptek Linux konténerben futnak: Windowsos checkout esetén is LF sorvég kell,
+# különben a shebang és a shell CRLF miatt hibára fut.
 *.sh text eol=lf
 backend/bin/* text eol=lf
 Dockerfile text eol=lf

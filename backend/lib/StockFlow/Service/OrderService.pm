@@ -4,25 +4,26 @@ use Mojo::Base -base, -signatures;
 use StockFlow::Error;
 use StockFlow::Validator qw(validate);
 
-# Sales order lifecycle and its stock effects.
+# Vevői rendelések életciklusa és annak készlethatásai.
 #
 #   draft ──confirm──▶ confirmed ──start──▶ fulfilling ──fulfil──▶ fulfilled
 #     │                   │  └──────────────fulfil──────────────────▲
 #     └──────cancel───────┴──────────cancel──────────▶ cancelled
 #
-# - draft:      lines can be edited; no stock effect.
-# - confirm:    reserves stock in the order's warehouse (quantity_reserved
-#               grows, one active reservation per line). Fails as a whole if
-#               any line lacks free stock.
-# - fulfil:     issues the reserved units: on_hand and reserved both drop,
-#               'issue' movements are written, reservations are consumed.
-# - cancel:     releases active reservations; nothing leaves the warehouse.
+# - draft:      a tételek szerkeszthetők; nincs készlethatás.
+# - confirm:    lefoglalja a készletet a rendelés raktárában (nő a
+#               quantity_reserved, tételenként egy aktív foglalás). Ha bármelyik
+#               tételhez nincs elég szabad készlet, az egész művelet elutasul.
+# - fulfil:     kiadja a lefoglalt mennyiséget: az on_hand és a reserved is
+#               csökken, 'issue' mozgások jönnek létre, a foglalások lezárulnak.
+# - cancel:     felszabadítja az aktív foglalásokat; semmi nem hagyja el a raktárt.
 #
-# Locking order, same for every operation: the order row first, then the
-# stock_balances rows sorted by (product_id, warehouse_id). Two requests on
-# the same order are serialised by the order lock (so an order is fulfilled
-# or cancelled exactly once); two orders competing for the same stock are
-# serialised by the balance locks (so stock is never over-reserved).
+# Zárolási sorrend minden műveletnél azonos: először a rendelés sora, utána a
+# stock_balances sorok (product_id, warehouse_id) szerint rendezve. Az azonos
+# sorrend miatt nem alakulhat ki deadlock. Ugyanarra a rendelésre érkező két
+# kérést a rendelészár sorosítja (így egy rendelés pontosan egyszer teljesül
+# vagy törlődik); az ugyanazért a készletért versengő rendeléseket a
+# készletsorok zárja sorosítja (így soha nincs túlfoglalás).
 
 has 'db';
 has 'orders';   # StockFlow::Repository::OrderRepository
@@ -31,6 +32,7 @@ has 'audit';
 
 use constant {MAX_QTY => 100_000, MAX_LINES => 100};
 
+# Állapotgép: művelet => azok az állapotok, amelyekből a művelet megengedett.
 my %TRANSITIONS = (
   confirm => [qw(draft)],
   start   => [qw(confirmed)],
@@ -102,7 +104,9 @@ sub update ($self, $id, $input, $actor) {
   return $self->get($id);
 }
 
-# Reserve stock for every line, all or nothing.
+# Minden tételre lefoglalja a készletet, mindent vagy semmit elven: előbb
+# zárolva ellenőrzi az összes sort, és csak hiány nélkül ír bármit. Hiány esetén
+# az insufficient_stock hiba tételesen visszaadja, miből mennyi hiányzik.
 sub confirm ($self, $id, $actor) {
   $self->db->txn(sub {
     my $order = $self->_lock($id, 'confirm');
@@ -136,7 +140,7 @@ sub confirm ($self, $id, $actor) {
   return $self->get($id);
 }
 
-# Picking has started; the reservations stay as they are.
+# Megkezdődött a komissiózás; a foglalások változatlanok maradnak.
 sub start ($self, $id, $actor) {
   $self->db->txn(sub {
     my $order = $self->_lock($id, 'start');
@@ -146,8 +150,9 @@ sub start ($self, $id, $actor) {
   return $self->get($id);
 }
 
-# Issue the reserved units. Runs at most once per order thanks to the order
-# lock: a second request waits, then finds the order already fulfilled.
+# Kiadja a lefoglalt mennyiséget. A rendelészár miatt rendelésenként legfeljebb
+# egyszer fut le: a párhuzamos második kérés megvárja az elsőt, majd már
+# teljesített állapotot lát, és invalid_transition hibát kap.
 sub fulfil ($self, $id, $actor) {
   $self->db->txn(sub {
     my $order = $self->_lock($id, 'fulfil');
@@ -191,7 +196,7 @@ sub cancel ($self, $id, $input, $actor) {
   return $self->get($id);
 }
 
-# Only drafts can be deleted: they never touched stock.
+# Csak piszkozat törölhető, mert az még soha nem érintette a készletet.
 sub delete ($self, $id, $actor) {
   $self->db->txn(sub {
     my $order = $self->_lock($id, 'delete');
@@ -210,8 +215,8 @@ sub _lock ($self, $id, $action) {
   return $order;
 }
 
-# FOR SHARE: an archive running in parallel waits for us, and its own
-# "no open orders" check then sees this order.
+# FOR SHARE: a vevő párhuzamos archiválása megvárja ezt a tranzakciót, így a
+# saját „nincs nyitott rendelése” ellenőrzése már látja ezt a rendelést.
 sub _customer ($self, $id) {
   my $c = $self->db->select_one(
     'SELECT id, partner_type, is_archived FROM partners WHERE id = ? FOR SHARE', $id);
@@ -227,6 +232,9 @@ sub _warehouse ($self, $id) {
   return $w;
 }
 
+# A termékeket id szerint rendezve, FOR SHARE zárral olvassuk: így egy
+# párhuzamos archiválás nem csúszhat be a rendelés mentése alá, a rendezett
+# sorrend pedig a deadlockot előzi meg.
 sub _products ($self, $lines, $field = 'lines') {
   my @ids  = map { $_->{product_id} } @$lines;
   my $rows = $self->db->select_all(
@@ -242,7 +250,9 @@ sub _products ($self, $lines, $field = 'lines') {
   return \%by_id;
 }
 
-# [{product_id, quantity, unit_price?}], each product once.
+# Tételek validálása: [{product_id, quantity, unit_price?}], minden termék
+# legfeljebb egyszer szerepelhet. A hibák tételindexszel (lines.N.mezo) jönnek
+# vissza, hogy a frontend a megfelelő sorhoz tudja írni őket.
 sub _lines ($self, $lines) {
   StockFlow::Error->validation({lines => 'required'}) unless ref $lines eq 'ARRAY' && @$lines;
   StockFlow::Error->validation({lines => 'too_many'}) if @$lines > MAX_LINES;

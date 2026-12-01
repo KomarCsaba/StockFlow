@@ -7,9 +7,11 @@ use StockFlow::Service::AuthService;
 
 my %SAFE_METHOD = map { $_ => 1 } qw(GET HEAD OPTIONS);
 
-# Double-submit style CSRF check: state-changing requests must echo the
-# session's CSRF token in the X-CSRF-Token header. The token lives in the
-# signed, HttpOnly session cookie, so another origin cannot read or forge it.
+# CSRF-védelem szinkronizáló tokennel: minden állapotváltoztató kérésnek az
+# X-CSRF-Token fejlécben vissza kell küldenie a session CSRF-tokenjét. A token
+# az aláírt, HttpOnly session cookie-ban van, a kliens a /auth/csrf vagy a
+# login válaszából kapja meg; más origin nem tudja kiolvasni vagy hamisítani.
+# Az összehasonlítás időállandó (secure_compare).
 sub csrf_protect ($c) {
   return 1 if $SAFE_METHOD{$c->req->method};
 
@@ -20,14 +22,15 @@ sub csrf_protect ($c) {
   return 1;
 }
 
-# Loads the signed-in user from the session and checks the minimum role
-# configured on the route (viewer < staff < admin).
+# Betölti a bejelentkezett felhasználót a session alapján, és ellenőrzi az
+# útvonalon beállított minimális szerepkört (viewer < staff < admin).
 sub require_role ($c) {
   my $user_id = $c->session('user_id');
   my $user    = $user_id ? $c->repo->users->find_for_session($user_id) : undef;
 
-  # Inactive user, or the session predates a password change, deactivation
-  # or role change (session_version moved on): the session is dead.
+  # Inaktív felhasználó, vagy a session egy jelszócsere, inaktiválás vagy
+  # szerepkörváltás előtti (a session_version azóta nőtt): a session érvénytelen,
+  # töröljük belőle a felhasználót, és 401-et adunk.
   unless ($user && $user->{is_active} && ($c->session('sv') // 0) == $user->{session_version}) {
     delete $c->session->{$_} for qw(user_id sv);
     StockFlow::Error->unauthorized;

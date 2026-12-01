@@ -12,7 +12,8 @@ our %SORTABLE = (
   created_at    => 'created_at',
 );
 
-# Revenue counts fulfilled orders only; open = not yet fulfilled or cancelled.
+# Árbevételbe csak a teljesített rendelések számítanak; nyitott az, ami még
+# nem teljesült és nem is lett törölve.
 my $BASE = q{
   SELECT p.id, p.partner_type, p.name, p.tax_number, p.email, p.phone, p.contact_name,
          p.postal_code, p.city, p.address_line, p.country_code, p.notes, p.is_archived,
@@ -30,7 +31,7 @@ my $BASE = q{
                  FROM sales_orders GROUP BY customer_id) o ON o.customer_id = p.id
 };
 
-# %f: q, type (customer|supplier), status, sort, order, limit, offset
+# Szűrők (%f): q, type (customer|supplier), status, sort, order, limit, offset
 sub search ($self, %f) {
   my (@where, @bind);
   if (length($f{q} // '')) {
@@ -38,7 +39,7 @@ sub search ($self, %f) {
     push @where, '(name ILIKE ? OR tax_number ILIKE ? OR city ILIKE ? OR contact_name ILIKE ? OR email ILIKE ?)';
     push @bind, ($like) x 5;
   }
-  # 'both' partners show up under customers and suppliers alike.
+  # A 'both' típusú partner a vevők és a szállítók között is megjelenik.
   if ($f{type}) { push @where, q{partner_type IN (?, 'both')}; push @bind, $f{type} }
   if (($f{status} // 'active') ne 'all') {
     push @where, 'is_archived = ?';
@@ -79,7 +80,7 @@ sub has_sales_orders ($self, $id) {
   return $self->db->select_value('SELECT EXISTS (SELECT 1 FROM sales_orders WHERE customer_id = ?)', $id) ? 1 : 0;
 }
 
-# Receipts record their supplier as reference_type = 'partner'.
+# A bevételezés a szállítóját reference_type = 'partner' hivatkozással tárolja.
 sub has_history ($self, $id) {
   return $self->db->select_value(q{
     SELECT EXISTS (SELECT 1 FROM sales_orders WHERE customer_id = ?)

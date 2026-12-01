@@ -1,4 +1,6 @@
-# StockFlow API: Perl 5 + Mojolicious, served by the preforking server.
+# StockFlow API: Perl 5 + Mojolicious, a preforking szerverrel kiszolgálva.
+# Többlépcsős build: a fordításhoz szükséges csomagok (build-essential,
+# libpq-dev) csak a build fázisban vannak, a futtató image-be csak a libpq5 kerül.
 FROM perl:5.38-slim AS base
 
 RUN apt-get update \
@@ -22,12 +24,14 @@ COPY lib ./lib
 COPY migrations ./migrations
 COPY docker-entrypoint.sh /usr/local/bin/stockflow-entrypoint
 
+# Az API nem root felhasználóként fut.
 RUN useradd --system --home /app stockflow
 USER stockflow
 
 ENV MOJO_MODE=production \
     STOCKFLOW_MIGRATIONS_DIR=/app/migrations
 EXPOSE 3001
+# A health check a slim image-ben is elérhető HTTP::Tiny modult használja (nincs curl).
 HEALTHCHECK --interval=10s --timeout=3s --retries=5 \
   CMD perl -MHTTP::Tiny -e 'exit(HTTP::Tiny->new->get("http://127.0.0.1:3001/api/v1/health")->{success} ? 0 : 1)'
 

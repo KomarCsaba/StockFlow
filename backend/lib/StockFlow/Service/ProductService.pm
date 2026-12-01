@@ -5,8 +5,8 @@ use Mojo::JSON ();
 use StockFlow::Error;
 use StockFlow::Validator qw(validate);
 
-# Business rules for the product catalogue. Web-independent: every method
-# takes an $actor ({user_id, ip}) for the audit trail instead of a request.
+# A termékkatalógus üzleti szabályai. A webes rétegtől független: minden metódus
+# a kérés helyett egy $actor ({user_id, ip}) paramétert kap az audit naplóhoz.
 
 has 'db';
 has 'products';      # StockFlow::Repository::ProductRepository
@@ -104,7 +104,8 @@ sub unarchive ($self, $id, $actor) {
   });
 }
 
-# Physical delete is only for mistakes that never touched stock or orders.
+# Fizikai törlés csak olyan tévesen felvitt terméknél lehetséges, amelynek még
+# nem volt készletmozgása vagy rendelése; egyébként archiválni kell.
 sub delete ($self, $id, $actor) {
   $self->db->txn(sub {
     my $current = $self->products->lock($id) or StockFlow::Error->not_found('Product not found');
@@ -123,7 +124,8 @@ sub _check_category ($self, $category_id) {
     unless $self->categories->find($category_id);
 }
 
-# Run a write and turn the unique-index violation into a clean 409.
+# Lefuttat egy írást, és az SKU egyedi indexének megsértését (SQLSTATE 23505)
+# tiszta 409-es sku_taken hibává alakítja. Párhuzamos mentésnél ez a végső védelem.
 sub _unique_sku ($self, $cb) {
   my @result;
   my $ok = eval { @result = $cb->(); 1 };

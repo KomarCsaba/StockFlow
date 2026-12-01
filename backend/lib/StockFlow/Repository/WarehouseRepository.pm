@@ -28,7 +28,7 @@ our %STOCK_SORTABLE = (
   quantity_available => 'quantity_available',
 );
 
-# Every active product with its balance in this warehouse (zero if none).
+# Minden aktív termék az adott raktárban lévő egyenlegével (nulla, ha nincs sora).
 sub stock ($self, $warehouse_id, %f) {
   my @where = ('NOT p.is_archived');
   my @bind  = ($warehouse_id);
@@ -53,8 +53,8 @@ sub stock ($self, $warehouse_id, %f) {
        ' . $from . "
       ORDER BY $sort $dir, p.id LIMIT ? OFFSET ?",
     @bind, $f{limit} // 50, $f{offset} // 0);
-  # The window count only exists on returned rows; a page past the end
-  # still needs the real total so the client can step back.
+  # A count(*) OVER () csak a visszaadott sorokon létezik; az utolsó utáni
+  # oldalhoz is kell a valós összesen érték, hogy a kliens vissza tudjon lapozni.
   my $total = @$rows ? $rows->[0]{total_count} : $self->db->select_value("SELECT count(*) $from", @bind);
   delete $_->{total_count} for @$rows;
   return ($rows, 0 + $total);

@@ -1,12 +1,13 @@
 #!/bin/sh
-# Applies pending migrations, loads the demo data into an empty database
-# when STOCKFLOW_SEED_DEMO=1, then starts the API.
+# Lefuttatja a függő migrációkat, STOCKFLOW_SEED_DEMO=1 esetén üres adatbázisba
+# betölti a demóadatokat, majd elindítja az API-t.
 set -e
 
 bin/stockflow migrate
 
 if [ "${STOCKFLOW_SEED_DEMO:-0}" = "1" ]; then
-  # The seed refuses to touch a database that already has users.
+  # A seed nem nyúl olyan adatbázishoz, amelyben már vannak felhasználók, így
+  # újraindításkor a meglévő adatok megmaradnak.
   bin/stockflow seed || echo "Demo data not loaded (see above); keeping the existing data."
 fi
 

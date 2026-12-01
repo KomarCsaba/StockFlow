@@ -12,12 +12,12 @@ next-env.d.ts
 *.bak
 /backend/log/
 
-# Environment and secrets
+# Környezeti változók és titkos adatok
 .env
 .env.*
 !.env.example
 
-# Editors / OS
+# Szerkesztők / operációs rendszer
 .idea/
 .vscode/
 .DS_Store

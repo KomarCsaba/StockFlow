@@ -1,4 +1,4 @@
-# StockFlow web UI: Next.js standalone server.
+# StockFlow webes felület: Next.js standalone szerver, többlépcsős builddel.
 FROM node:22-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -8,7 +8,7 @@ FROM node:22-alpine AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-# /api/* is proxied to this origin; rewrites are fixed at build time.
+# Az /api/* kérések erre az originre mennek; a rewrite szabályok build időben rögzülnek.
 ARG STOCKFLOW_API_ORIGIN=http://api:3001
 ENV STOCKFLOW_API_ORIGIN=$STOCKFLOW_API_ORIGIN \
     NEXT_OUTPUT=standalone \

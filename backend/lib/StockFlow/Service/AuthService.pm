@@ -7,8 +7,8 @@ use StockFlow::Password qw(hash_password verify_password);
 has 'users';    # StockFlow::Repository::UserRepository
 has 'audit';    # StockFlow::Repository::AuditRepository
 
-# Verifying against a dummy hash for unknown e-mails keeps the response time
-# similar, so the endpoint does not reveal which addresses exist.
+# Ismeretlen e-mail-cím esetén is lefut egy ellenőrzés egy álhash-sel, így a
+# válaszidő hasonló marad, és az endpoint nem árulja el, mely címek léteznek.
 has dummy_hash => sub { hash_password('stockflow-timing-equaliser') };
 
 our %ROLE_RANK = (viewer => 1, staff => 2, admin => 3);
@@ -28,7 +28,7 @@ sub authenticate ($self, $email, $password, $ip = undef) {
     StockFlow::Error->throw(401, 'invalid_credentials', 'Invalid e-mail or password');
   }
 
-  delete $user->{password_hash};    # session_version stays: the controller stores it, then drops it
+  delete $user->{password_hash};    # a session_version marad: a controller elmenti a sessionbe, majd eltávolítja
   $self->users->touch_last_login($user->{id});
   $self->audit->record(user_id => $user->{id}, event_type => 'auth.login', entity_type => 'user',
     entity_id => $user->{id}, ip_address => $ip);

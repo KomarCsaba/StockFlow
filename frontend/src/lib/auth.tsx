@@ -10,14 +10,14 @@ interface AuthState {
   loading: boolean;
   login: (email: string, password: string) => Promise<User>;
   logout: () => Promise<void>;
-  /** After the user edits their own profile. */
+  /** Miután a felhasználó módosította a saját profilját. */
   setUser: (user: User) => void;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
 
-// The session itself is an HttpOnly cookie issued by the Perl backend; the
-// frontend only asks "who am I?" and never sees credentials or tokens.
+// Maga a session egy, a Perl backend által kiadott HttpOnly cookie, amelyhez a
+// JavaScript nem fér hozzá; a frontend csak azt kérdezi meg, „ki vagyok?”.
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);

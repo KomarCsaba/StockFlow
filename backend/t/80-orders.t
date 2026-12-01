@@ -1,3 +1,7 @@
+# Rendelések: állapotgép, foglalás, teljesítés, törlés, valamint párhuzamos
+# folyamatokkal futó versenyhelyzet-tesztek (túlfoglalás, dupla teljesítés,
+# egyszerre érkező teljesítés és törlés). Minden lépés után ellenőrizzük a
+# készletinvariánsokat.
 use Test2::V0;
 use experimental qw(signatures);
 use Mojo::File qw(curfile);
@@ -27,7 +31,7 @@ sub balance ($sku, $wh) {
     // {on_hand => 0, reserved => 0};
 }
 
-# The two invariants every order operation must keep.
+# A két invariáns, amelyet minden rendelési műveletnek meg kell őriznie.
 sub consistent () {
   my $ledger = $db->select_value(q{
     SELECT count(*) FROM stock_balances b
@@ -48,8 +52,8 @@ sub service ($d) {
     audit => StockFlow::Repository::AuditRepository->new(db => $d));
 }
 
-# A product of our own with a known amount of stock, so tests don't depend
-# on what the seed happened to reserve.
+# Saját termék ismert készlettel, hogy a tesztek ne függjenek attól, mit
+# foglalt le a seed.
 my $category = $db->select_value('SELECT id FROM categories LIMIT 1');
 sub fresh_product ($sku, $qty, $wh = 'BUD') {
   my $id = $db->select_value(q{INSERT INTO products (sku, name, category_id, purchase_price, sale_price)
@@ -78,7 +82,7 @@ subtest 'list and detail' => sub {
   $t->get_ok('/api/v1/orders?status=bogus')->status_is(422);
   $t->get_ok('/api/v1/orders/999999')->status_is(404);
 
-  # Viewers cannot write.
+  # Megtekintő (viewer) nem írhat.
   $t->post_ok('/api/v1/orders', {'X-CSRF-Token' => $t->{csrf}}, json => {})->status_is(403);
 };
 
@@ -130,7 +134,7 @@ subtest 'confirm reserves, fulfil issues' => sub {
     ->status_is(201);
   my $id = $t->tx->res->json('/data/id');
 
-  # 6 > 5: nothing is reserved, not even the line that would fit.
+  # 6 > 5: semmi nem foglalódik le, még az a tétel sem, amelyikre elég lenne a készlet.
   $t->post_ok("/api/v1/orders/$id/confirm", $h)->status_is(409)->json_is('/error/code' => 'insufficient_stock')
     ->json_is('/error/details/lines' => [{product_id => $pid{'TST-101'}, sku => 'TST-101', requested => 6, available => 5}]);
   is balance('TST-100', 'BUD'), {on_hand => 10, reserved => 0}, 'all or nothing';
@@ -142,7 +146,7 @@ subtest 'confirm reserves, fulfil issues' => sub {
   is balance('TST-100', 'BUD'), {on_hand => 10, reserved => 4}, 'reserved, still on hand';
   is balance('TST-101', 'BUD'), {on_hand => 5, reserved => 5};
 
-  # Reserved stock cannot be transferred away or reserved twice.
+  # A lefoglalt készlet nem vezethető át máshová, és nem foglalható le kétszer.
   $t->post_ok('/api/v1/stock/transfers', $h, json => {from_warehouse_id => $wid{BUD}, to_warehouse_id => $wid{DEB},
     lines => [{product_id => $pid{'TST-101'}, quantity => 1}]})->status_is(409);
   $t->post_ok("/api/v1/orders/$id/confirm", $h)->status_is(409)->json_is('/error/code' => 'invalid_transition');
@@ -185,16 +189,16 @@ subtest 'cancel releases reservations' => sub {
   is [map { $_->{event_type} } @$events], [qw(order.created order.confirmed order.cancelled)], 'timeline';
   is $events->[-1]{payload}{reason}, 'Vevő visszamondta';
 
-  # A draft can be cancelled too, without a body.
+  # Piszkozat is törölhető, kéréstörzs nélkül.
   $t->post_ok('/api/v1/orders', $h, json => {customer_id => $customer, warehouse_id => $wid{BUD},
     lines => [{product_id => $pid{'TST-200'}, quantity => 1}]})->status_is(201);
   $t->post_ok('/api/v1/orders/' . $t->tx->res->json('/data/id') . '/cancel', $h)->status_is(200);
   ok consistent(), 'ledger, balances and reservations agree';
 };
 
-# Runs each callback in its own process with its own connection. The
-# $gate_sql lock is held by the parent until every child is blocked on it,
-# so the children really run at the same time. Returns the exit codes.
+# Minden callbacket külön folyamatban, saját adatbázis-kapcsolattal futtat. A
+# $gate_sql zárat a szülő addig tartja, amíg minden gyerekfolyamat rá nem vár,
+# így a gyerekek valóban egyszerre futnak. A kilépési kódokat adja vissza.
 sub race ($gate_sql, $gate_bind, @jobs) {
   my $gate = StockFlow::Database->from_url($ENV{STOCKFLOW_TEST_DATABASE_URL});
   $gate->dbh->begin_work;

@@ -3,10 +3,10 @@ use Mojo::Base -base, -signatures;
 
 use Mojo::File qw(path);
 
-# Applies numbered plain-SQL migrations (NNN_name.sql) in order. Every
-# migration runs in its own transaction and is recorded in
-# schema_migrations. An advisory lock prevents two processes from
-# migrating the same database at the same time.
+# A számozott, sima SQL-migrációkat (NNN_nev.sql) sorrendben futtatja. Minden
+# migráció saját tranzakcióban fut, és bekerül a schema_migrations táblába.
+# Az advisory lock megakadályozza, hogy két folyamat (pl. két egyszerre induló
+# konténer) egyszerre migrálja ugyanazt az adatbázist.
 
 use constant LOCK_KEY => 4_242_001;
 

@@ -27,7 +27,7 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   categories: Category[];
-  /** Product to edit; omit to create a new one. */
+  /** A szerkesztendő termék; ha hiányzik, új termék jön létre. */
   product?: ProductDetail | null;
   onSaved: (product: ProductDetail) => void;
 }
@@ -36,7 +36,7 @@ export function ProductFormDialog({ open, onOpenChange, categories, product, onS
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-xl">
-        {/* Keyed so the form resets whenever another product is opened. */}
+        {/* A key miatt az űrlap alaphelyzetbe áll, amikor másik termék nyílik meg. */}
         <ProductForm
           key={product?.id ?? "new"}
           categories={categories}

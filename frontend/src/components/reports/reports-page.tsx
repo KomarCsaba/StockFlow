@@ -30,8 +30,8 @@ export function ReportsPage() {
   const [warehouse, setWarehouse] = useState(ALL);
   const [showTable, setShowTable] = useState(false);
 
-  // Presets leave the dates to the API (it knows "today" in Budapest time);
-  // only the custom range sends explicit dates.
+  // Az előre beállított időszakoknál a dátumot az API határozza meg (ő tudja, mi a
+  // „ma” budapesti idő szerint); csak az egyéni tartomány küld konkrét dátumokat.
   const params = new URLSearchParams();
   if (preset === "custom") {
     if (from) params.set("date_from", from);

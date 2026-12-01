@@ -1,14 +1,14 @@
-# The whole StockFlow stack with one command:
+# A teljes StockFlow rendszer egyetlen paranccsal:
 #
 #   docker compose up --build        -> http://localhost:3000
 #                                       (admin@stockflow.local / demo1234)
 #
-# Only the database, for running the API and the frontend natively:
+# Csak az adatbázis, ha az API-t és a frontendet közvetlenül a gépen futtatod:
 #
 #   docker compose up -d postgres
 #
-# Set STOCKFLOW_SECRET in the environment (or an .env file) for anything
-# beyond a local demo.
+# Helyi demón túli használathoz állítsd be a STOCKFLOW_SECRET változót a
+# környezetben (vagy egy .env fájlban).
 services:
   postgres:
     image: postgres:16
@@ -20,6 +20,7 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+      # Első induláskor a tesztadatbázist is létrehozza (stockflow_test).
       - ./backend/dev/create-test-db.sql:/docker-entrypoint-initdb.d/10-test-db.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U stockflow"]
@@ -27,11 +28,12 @@ services:
       retries: 10
 
   api:
+    # Induláskor migrál, üres adatbázisba demóadatot tölt (STOCKFLOW_SEED_DEMO=1).
     build: ./backend
     environment:
       STOCKFLOW_DATABASE_URL: postgresql://stockflow:stockflow@postgres:5432/stockflow
       STOCKFLOW_SECRET: ${STOCKFLOW_SECRET:-local-demo-secret-change-me}
-      # Plain http on localhost; behind HTTPS set this to 1.
+      # Localhoston sima http; HTTPS mögött állítsd 1-re.
       STOCKFLOW_SECURE_COOKIES: ${STOCKFLOW_SECURE_COOKIES:-0}
       STOCKFLOW_SEED_DEMO: ${STOCKFLOW_SEED_DEMO:-1}
     depends_on:
@@ -43,6 +45,7 @@ services:
     build:
       context: ./frontend
       args:
+        # A Next.js rewrite build időben rögzül: a konténerhálózaton az api szolgáltatásra mutat.
         STOCKFLOW_API_ORIGIN: http://api:3001
     ports:
       - "3000:3000"

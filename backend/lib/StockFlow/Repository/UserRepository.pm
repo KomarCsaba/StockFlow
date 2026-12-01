@@ -9,7 +9,8 @@ sub find_by_id ($self, $id) {
   return $self->db->select_one("SELECT $PUBLIC_COLUMNS FROM users WHERE id = ?", $id);
 }
 
-# Adds session_version for the per-request session check; not rendered.
+# A session_version mezőt is visszaadja a kérésenkénti session-ellenőrzéshez;
+# ez a mező nem kerül ki a válaszba.
 sub find_for_session ($self, $id) {
   return $self->db->select_one("SELECT $PUBLIC_COLUMNS, session_version FROM users WHERE id = ?", $id);
 }
@@ -21,7 +22,7 @@ sub lock ($self, $id) {
 our %SORTABLE = (full_name => 'lower(full_name)', email => 'lower(email)', role => 'role',
   last_login_at => 'last_login_at', created_at => 'created_at');
 
-# %f: q, role, status (active|inactive|all), sort, order
+# Szűrők (%f): q, role, status (active|inactive|all), sort, order
 sub search ($self, %f) {
   my (@where, @bind);
   if (length($f{q} // '')) {
@@ -38,8 +39,8 @@ sub search ($self, %f) {
     "SELECT $PUBLIC_COLUMNS FROM users $where ORDER BY is_active DESC, $sort $dir NULLS LAST, id", @bind);
 }
 
-# Active admins, locked: the "never remove the last admin" check must see
-# a stable set while it decides.
+# Az aktív adminok zárolva (id szerinti sorrendben): az „utolsó admin nem
+# távolítható el” ellenőrzésnek stabil halmazt kell látnia, amíg dönt.
 sub lock_active_admins ($self) {
   return $self->db->select_all(q{SELECT id FROM users WHERE role = 'admin' AND is_active ORDER BY id FOR UPDATE});
 }
@@ -65,7 +66,7 @@ sub bump_session_version ($self, $id) {
     'UPDATE users SET session_version = session_version + 1 WHERE id = ? RETURNING session_version', $id);
 }
 
-# Includes password_hash: only for authentication, never rendered.
+# A password_hash-t is tartalmazza: csak hitelesítéshez, soha nem kerül a válaszba.
 sub find_credentials_by_email ($self, $email) {
   return $self->db->select_one(
     "SELECT $PUBLIC_COLUMNS, password_hash, session_version FROM users WHERE lower(email) = lower(?)", $email);

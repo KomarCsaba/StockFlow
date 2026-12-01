@@ -20,7 +20,7 @@ export function Topbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
 
-  // "/" or Ctrl/Cmd+K focuses the global search, like most SaaS apps.
+  // A "/" vagy a Ctrl/Cmd+K a globális keresőre ugrik, mint a legtöbb SaaS alkalmazásban.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const typing = e.target instanceof HTMLElement && e.target.closest("input, textarea, [contenteditable]");
@@ -53,7 +53,7 @@ export function Topbar() {
       <h1 className="text-lg font-semibold tracking-tight">{titleForPath(pathname)}</h1>
 
       <div className="ml-auto flex items-center gap-1 md:gap-2">
-        {/* Global search: searches products for now; partners and orders join in later steps. */}
+        {/* Globális keresés: jelenleg csak a termékek között keres (a terméklistára navigál). */}
         <form
           role="search"
           className="relative hidden md:block"
@@ -75,7 +75,6 @@ export function Topbar() {
             Ctrl K
           </kbd>
         </form>
-        {/* Notifications (e.g. low stock alerts) are hidden until the inventory module ships. */}
         <ThemeToggle />
         <UserMenu />
       </div>

@@ -7,16 +7,18 @@ use StockFlow::Error;
 
 our @EXPORT_OK = qw(validate);
 
-# Small, explicit input validator for JSON bodies.
+# Kicsi, explicit validátor a JSON kéréstörzsekhez.
 #
 #   my $clean = validate($body, {
 #     sku  => {type => 'string', required => 1, max => 32, uppercase => 1, pattern => qr/.../},
 #     sale_price => {type => 'money', default => '0'},
 #   }, partial => $is_patch);
 #
-# Returns a hash of normalised values; throws a 422 StockFlow::Error whose
-# details map field => error code ('required', 'too_long', 'invalid', ...).
-# With partial => 1 (PATCH) only the fields present in the input are checked.
+# A normalizált értékek hash-ét adja vissza; hiba esetén 422-es StockFlow::Error
+# kivételt dob, amelynek details része mező => hibakód párokat tartalmaz
+# ('required', 'too_long', 'invalid', ...). partial => 1 (PATCH) esetén csak a
+# bemenetben szereplő mezőket ellenőrzi, és ha egy sincs, no_fields hibát ad;
+# ezt az allow_empty => 1 kapcsolja ki (pl. ha csak a tételek változnak).
 
 my %CHECK = (
   string  => \&_string,
@@ -41,8 +43,9 @@ sub validate ($input, $spec, %opt) {
     my $value = $input->{$field};
     $value = _trim($value) if defined $value && !ref $value;
     if (!defined $value || (!ref $value && $value eq '')) {
-      # Empty value: required fields fail; fields with a default get it on
-      # create, but on update clearing them is an error (they are NOT NULL).
+      # Üres érték: kötelező mezőnél hiba. Az alapértékkel rendelkező mező
+      # létrehozáskor megkapja az alapértéket, módosításkor viszont nem üríthető
+      # ki (az oszlop NOT NULL).
       if ($rule->{required} || ($opt{partial} && exists $rule->{default})) {
         $errors{$field} = 'required';
       }
@@ -87,8 +90,9 @@ sub _id ($v, $rule) {
   return (1, 0 + $v);
 }
 
-# Money travels as a decimal string to avoid binary floating point. JSON
-# numbers are accepted too, as long as they have at most two decimals.
+# A pénzösszeg decimális stringként utazik, hogy elkerüljük a bináris
+# lebegőpontos ábrázolást. JSON-szám is elfogadott, ha legfeljebb két tizedes.
+# Az eredmény mindig pontosan két tizedesjegyű string (pl. "12.50").
 sub _money ($v, $rule) {
   return (0, 'invalid') if ref $v || !looks_like_number($v) || $v !~ /^\d{1,12}(?:\.\d{1,2})?$/;
   my ($int, $frac) = split /\./, $v;

@@ -7,20 +7,23 @@ use Mojo::Util qw(encode);
 
 our @EXPORT_OK = qw(csv_document csv_text_cell);
 
-# CSV for spreadsheet users: semicolon separated (the Hungarian Excel list
-# separator), CRLF line ends, UTF-8 with BOM so accents survive.
+# CSV táblázatkezelőben dolgozó felhasználóknak: pontosvessző az elválasztó (a
+# magyar Excel listaelválasztója), CRLF sorvég, UTF-8 BOM-mal, hogy az ékezetek
+# helyesen jelenjenek meg.
 #
-# Formula injection (CWE-1236). Spreadsheets run a cell as a formula when it
-# starts with = + - @, and also after leading tab / CR / LF / spaces, and
-# with the full-width forms ＝ ＋ － ＠. Defences, all applied:
-#   1. Columns are typed. A 'number' column only accepts a plain decimal
-#      (-12.50 is fine) and anything else is a programming error; a 'text'
-#      column is always treated as untrusted.
-#   2. A text cell whose first non-blank character is a trigger (or which
-#      starts with a control character) gets a leading apostrophe, so the
-#      spreadsheet shows it as text. The original text is kept otherwise.
-#   3. Every text cell is quoted, embedded quotes are doubled, so separators,
-#      quotes and line breaks inside a value can't break the row structure.
+# Formula injection (CWE-1236). A táblázatkezelők képletként futtatják a cellát,
+# ha az = + - @ karakterrel kezdődik, akkor is, ha előtte tabulátor, CR, LF vagy
+# szóköz áll, illetve a teljes szélességű ＝ ＋ － ＠ változatok esetén is.
+# Védekezés, mindhárom egyszerre érvényes:
+#   1. Az oszlopok típusosak. A 'number' oszlop csak egyszerű decimális számot
+#      fogad el (a -12.50 rendben van), minden más programozási hiba (croak);
+#      a 'text' oszlop tartalma mindig megbízhatatlannak számít.
+#   2. Ha a szöveges cella első nem üres karaktere ilyen kiváltó karakter (vagy
+#      vezérlőkarakterrel kezdődik), aposztróf kerül elé, így a táblázatkezelő
+#      szövegként mutatja. Egyébként az eredeti szöveg változatlan marad.
+#   3. Minden szöveges cella idézőjelek közé kerül, a belső idézőjelek
+#      megduplázódnak, így az értékben lévő elválasztó, idézőjel vagy sortörés
+#      nem tudja szétbontani a sor szerkezetét.
 #
 # columns: [{label => 'Termék', key => 'name', type => 'text'|'number'}]
 
@@ -40,7 +43,7 @@ sub _number_cell ($value, $label) {
   return $value;
 }
 
-# Returns the encoded bytes, ready to send.
+# A kódolt bájtsorozatot adja vissza, ami változtatás nélkül elküldhető.
 sub csv_document ($columns, $rows) {
   my @lines = join ';', map { csv_text_cell($_->{label}) } @$columns;
   for my $row (@$rows) {

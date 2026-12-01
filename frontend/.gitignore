@@ -1,6 +1,6 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+# A fájlok kizárásáról bővebben: https://help.github.com/articles/ignoring-files/
 
-# dependencies
+# függőségek
 /node_modules
 /.pnp
 .pnp.*
@@ -10,27 +10,27 @@
 !.yarn/releases
 !.yarn/versions
 
-# testing
+# tesztelés
 /coverage
 
 # next.js
 /.next/
 /out/
 
-# production
+# éles build
 /build
 
-# misc
+# egyéb
 .DS_Store
 *.pem
 
-# debug
+# hibakeresési naplók
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# környezeti fájlok (a példafájl kivételével nem kerülnek a repóba)
 .env*
 !.env.example
 

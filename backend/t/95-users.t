@@ -1,3 +1,6 @@
+# Felhasználókezelés: csak admin kezelhet felhasználót, sessionök
+# visszavonása jelszócserénél, inaktiválásnál és szerepkörváltásnál, valamint
+# az „utolsó admin” védelme.
 use Test2::V0;
 use experimental qw(signatures);
 use Mojo::File qw(curfile);
@@ -47,7 +50,7 @@ subtest 'create' => sub {
     password => ' szóközös jelszó '})->status_is(201)->json_is('/data/role' => 'staff')->json_hasnt('/data/password_hash');
   $new_id = $t->tx->res->json('/data/id');
 
-  # The password is stored as typed, spaces included.
+  # A jelszót pontosan úgy tároljuk, ahogy begépelték, a szóközökkel együtt.
   my $u = Test::Mojo->new($t->app);
   is try_login($u, 'uj@stockflow.local', 'szóközös jelszó'), 401;
   is try_login($u, 'uj@stockflow.local', ' szóközös jelszó '), 200;
@@ -68,7 +71,7 @@ subtest 'role change and deactivation end existing sessions' => sub {
   is try_login($u, 'uj@stockflow.local', ' szóközös jelszó '), 401;
 
   $t->patch_ok("/api/v1/users/$new_id", $h, json => {is_active => \1})->status_is(200);
-  # A name change alone does not log anyone out.
+  # Önmagában a névváltoztatás senkit nem léptet ki.
   is try_login($u, 'uj@stockflow.local', ' szóközös jelszó '), 200;
   $t->patch_ok("/api/v1/users/$new_id", $h, json => {full_name => 'Új Kolléga Ildikó'})->status_is(200);
   $u->get_ok('/api/v1/auth/me')->status_is(200)->json_is('/user/full_name' => 'Új Kolléga Ildikó');
@@ -79,7 +82,7 @@ subtest 'admin safeguards' => sub {
     ->json_is('/error/code' => 'cannot_demote_self');
   $t->patch_ok("/api/v1/users/$uid{admin}", $h, json => {is_active => \0})->status_is(409);
 
-  # Promote someone, then the second admin may demote the first; never the last.
+  # Valakit adminná teszünk, ezután a második admin lefokozhatja az elsőt; az utolsót soha.
   $t->patch_ok("/api/v1/users/$new_id", $h, json => {role => 'admin'})->status_is(200);
   my $second = Test::Mojo->new($t->app);
   my $c2 = login($second, 'uj@stockflow.local', ' szóközös jelszó ');
@@ -89,7 +92,7 @@ subtest 'admin safeguards' => sub {
     ->json_is('/error/code' => 'cannot_demote_self');
   is $db->select_value(q{SELECT count(*) FROM users WHERE role = 'admin' AND is_active}), 1, 'one admin remains';
 
-  # Hand admin back so the rest of the file runs as before.
+  # Visszaadjuk az admin jogot, hogy a fájl többi része a korábbi állapotból fusson.
   $second->patch_ok("/api/v1/users/$uid{admin}", {'X-CSRF-Token' => $c2}, json => {role => 'admin'})->status_is(200);
   $csrf = login($t, 'admin@stockflow.local');
   $h = {'X-CSRF-Token' => $csrf};
@@ -129,7 +132,7 @@ subtest 'own profile and password' => sub {
   is try_login($other, 'munkatars@stockflow.local', 'demo1234'), 401;
   is try_login($other, 'munkatars@stockflow.local', 'ujjelszo-12345'), 200;
 
-  # Admin reset revokes the user's sessions too.
+  # Az admin általi jelszóvisszaállítás is visszavonja a felhasználó sessionjeit.
   $t->post_ok("/api/v1/users/$uid{staff}/password", $h, json => {password => 'admin-adta-jelszo'})->status_is(204);
   $u->get_ok('/api/v1/auth/me')->status_is(401);
 

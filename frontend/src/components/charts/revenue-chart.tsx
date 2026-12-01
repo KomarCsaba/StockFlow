@@ -20,8 +20,9 @@ interface Props {
 }
 
 /**
- * Revenue per day or month: one series, so one hue (--chart-1) and no legend;
- * the card title names it. Hover shows the exact amount and order count.
+ * Napi vagy havi árbevétel: egyetlen adatsor, ezért egy szín (--chart-1) és
+ * nincs jelmagyarázat; a kártya címe nevezi meg. Hoverre a pontos összeg és a
+ * rendelések száma látszik.
  */
 export function RevenueChart({ data, bucket = "day", height = 280 }: Props) {
   const points = data.map((p) => ({ ...p, value: Number(p.revenue) }));

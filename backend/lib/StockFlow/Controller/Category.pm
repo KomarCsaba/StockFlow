@@ -8,6 +8,8 @@ sub list ($c) {
   $c->render(json => {data => $c->repo->categories->list});
 }
 
+# Egyszerű törzsadat-felvétel, ezért nincs külön service: a validálás után a név
+# egyedi indexének ütközését (SQLSTATE 23505) 409-es category_exists hibára fordítjuk.
 sub create ($c) {
   my $data = validate($c->json_body, {
     name        => {type => 'string', required => 1, max => 100},

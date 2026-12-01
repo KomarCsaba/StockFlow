@@ -4,14 +4,15 @@ use Mojo::Base -base, -signatures;
 use StockFlow::Error;
 use StockFlow::Validator qw(validate);
 
-# Physical stock operations: receipts, inter-warehouse transfers and
-# corrections. Every operation is one transaction that
-#   1. validates input and referenced master data,
-#   2. locks the affected stock_balances rows (fixed order, FOR UPDATE),
-#   3. checks availability against the *locked* figures,
-#   4. updates balances and appends to the immutable ledger,
-#   5. writes an audit event.
-# Any failure rolls back everything: no partial receipts or half transfers.
+# Fizikai készletműveletek: bevételezés, raktárak közötti átvezetés és
+# korrekció. Minden művelet egyetlen tranzakció, amely
+#   1. validálja a bemenetet és a hivatkozott törzsadatokat,
+#   2. zárolja az érintett stock_balances sorokat (rögzített sorrend, FOR UPDATE),
+#   3. a *zárolt* értékekből ellenőrzi a rendelkezésre álló készletet,
+#   4. módosítja az egyenlegeket, és új sort fűz a módosíthatatlan mozgásnaplóhoz,
+#   5. audit eseményt ír.
+# Bármilyen hiba esetén minden visszagörgetődik: nincs félbemaradt bevételezés
+# vagy átvezetés.
 
 has 'db';
 has 'stock';        # StockFlow::Repository::StockRepository
@@ -77,7 +78,8 @@ sub transfer ($self, $input, $actor) {
 
     my $locked = $self->stock->lock_balances(map { ([$_->{product_id}, $from->{id}], [$_->{product_id}, $to->{id}]) } @$lines);
 
-    # Only free stock may leave: reserved units belong to confirmed orders.
+    # Csak a szabad készlet mozdulhat: a lefoglalt mennyiség már visszaigazolt
+    # rendelésekhez tartozik.
     my @short;
     for my $line (@$lines) {
       my $b = $locked->{"$line->{product_id}/$from->{id}"};
@@ -108,8 +110,9 @@ sub transfer ($self, $input, $actor) {
   });
 }
 
-# Ledger entries are never edited. A wrong receipt is fixed by a separate
-# correction movement that points at it and removes (part of) its quantity.
+# A mozgásnapló sorait soha nem módosítjuk. A hibás bevételezést külön
+# korrekciós mozgás javítja, amely az eredetire hivatkozik, és annak
+# mennyiségét részben vagy egészben visszaveszi.
 sub correct ($self, $movement_id, $input, $actor) {
   my $data = validate($input, {
     quantity => {type => 'int', required => 1, min => 1, max => MAX_QTY},
@@ -146,7 +149,7 @@ sub correct ($self, $movement_id, $input, $actor) {
   });
 }
 
-# Validates the "lines" array: [{product_id, quantity}], each product once.
+# A "lines" tömb validálása: [{product_id, quantity}], minden termék egyszer.
 sub _lines ($self, $lines) {
   StockFlow::Error->validation({lines => 'required'}) unless ref $lines eq 'ARRAY' && @$lines;
   StockFlow::Error->validation({lines => 'too_many'}) if @$lines > 100;

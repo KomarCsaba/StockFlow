@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 
 import { Card, CardContent } from "@/components/ui/card";
 
-// Explanatory empty state for modules that arrive in later V1 steps.
+// Magyarázó üres állapot még el nem készült modulokhoz. Jelenleg egyik oldal sem használja.
 export function ComingSoon({ icon: Icon, title, description, step }: {
   icon: LucideIcon;
   title: string;

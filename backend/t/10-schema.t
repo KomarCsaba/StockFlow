@@ -1,3 +1,6 @@
+# Az adatbázisséma tesztje: a migrációk idempotensek, és a constraint-ek,
+# triggerek akkor is megvédik az adatokat (pl. nincs túlfoglalás, a mozgásnapló
+# nem módosítható), ha az alkalmazásréteget megkerülik.
 use Test2::V0;
 use experimental qw(signatures);
 use Mojo::File qw(curfile);
@@ -21,7 +24,7 @@ subtest 'migrations are recorded and idempotent' => sub {
     'all core tables exist';
 };
 
-# Fixture
+# Tesztadat
 my $user = $db->select_value(q{INSERT INTO users (email, full_name, password_hash, role)
                                VALUES ('t@example.com', 'Teszt', 'x', 'staff') RETURNING id});
 my $wh   = $db->select_value(q{INSERT INTO warehouses (code, name, city) VALUES ('BUD', 'Budapest', 'Budapest') RETURNING id});

@@ -13,7 +13,7 @@ test("admin creates a user who can log in, then deactivates them", async ({ brow
   await dialog.getByRole("button", { name: "Létrehozás" }).click();
   await expect(toast(page)).toContainText("létrehozva");
 
-  // The new user signs in in a separate browser context.
+  // Az új felhasználó külön böngészőkontextusban jelentkezik be.
   const other = await (await browser.newContext()).newPage();
   await login(other, "e2e@stockflow.local", "e2e-jelszo-123");
 
@@ -23,7 +23,7 @@ test("admin creates a user who can log in, then deactivates them", async ({ brow
   await page.getByRole("alertdialog").getByRole("button", { name: "Letiltás" }).click();
   await expect(row.getByText("Letiltva")).toBeVisible();
 
-  // Their open session ends on the next request.
+  // A nyitott sessionje a következő kérésnél megszűnik.
   await other.goto("/products");
   await expect(other).toHaveURL(/\/login/);
 });

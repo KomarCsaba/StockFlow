@@ -7,10 +7,10 @@ use Mojo::JSON ();
 use Mojo::URL;
 use Scalar::Util qw(blessed);
 
-# Thin wrapper around a DBI handle.
-#  * one connection per process (reconnects after fork, e.g. under hypnotoad)
-#  * txn() runs a block in a transaction and always commits or rolls back
-#  * no ORM: repositories write plain, parameterised SQL
+# Vékony réteg egy DBI-kapcsolat körül.
+#  * folyamatonként egy kapcsolat; fork után (pl. prefork workerekben) újat nyit
+#  * a txn() tranzakcióban futtat egy blokkot, és mindig commit vagy rollback lesz
+#  * nincs ORM: a repository-k egyszerű, paraméterezett SQL-t írnak
 
 has 'dsn';
 has 'username';
@@ -35,7 +35,8 @@ sub dbh ($self) {
   my $dbh = $self->{dbh};
   return $dbh if $dbh && $self->{pid} == $$ && $dbh->{Active};
 
-  # Never reuse a handle inherited from a parent process.
+  # A szülőfolyamattól örökölt kapcsolatot soha nem használjuk tovább: a socket
+  # közös lenne, ezért az InactiveDestroy megakadályozza, hogy lezárjuk a szülőét.
   $dbh->{InactiveDestroy} = 1 if $dbh && $self->{pid} != $$;
 
   $self->{dbh} = DBI->connect(
@@ -58,8 +59,9 @@ sub disconnect ($self) {
   if (my $dbh = delete $self->{dbh}) { $dbh->disconnect if $self->{pid} == $$ }
 }
 
-# Run $cb inside a transaction. Nested calls join the outer transaction,
-# so a service can call another service without breaking atomicity.
+# A $cb blokkot tranzakcióban futtatja. Beágyazott hívás a külső tranzakcióhoz
+# csatlakozik, így egy service hívhat másik service-t az atomicitás sérülése
+# nélkül. Bármilyen kivétel esetén rollback történik, majd a hiba továbbdobódik.
 sub txn ($self, $cb) {
   my $dbh = $self->dbh;
   return $cb->($dbh) unless $dbh->{AutoCommit};
@@ -75,15 +77,15 @@ sub txn ($self, $cb) {
   return wantarray ? @result : $result[0];
 }
 
-# Convenience helpers -------------------------------------------------------
+# Segédfüggvények -----------------------------------------------------------
 
 sub select_one ($self, $sql, @bind) {
   return $self->select_all($sql, @bind)->[0];
 }
 
-# Rows come back JSON-ready: booleans become JSON true/false and timestamps
-# ISO 8601 (UTC). NUMERIC stays a string on purpose, so money never passes
-# through a binary float.
+# A sorok JSON-kész formában jönnek vissza: a boolean JSON true/false lesz, az
+# időbélyeg ISO 8601 (UTC). A NUMERIC szándékosan string marad, így pénzösszeg
+# soha nem megy át bináris lebegőpontos ábrázoláson.
 sub select_all ($self, $sql, @bind) {
   my $sth = $self->dbh->prepare($sql);
   $sth->execute(@bind);
@@ -124,7 +126,8 @@ sub execute ($self, $sql, @bind) {
   return $self->dbh->do($sql, undef, @bind);
 }
 
-# SQLSTATE of the last error, useful for mapping constraint violations.
+# Az utolsó hiba SQLSTATE-kódja; ebből képezzük le a constraint-sértéseket
+# (pl. egyedi kulcs ütközése) üzleti hibakódokra.
 sub sqlstate ($self) { $self->dbh->state }
 
 1;

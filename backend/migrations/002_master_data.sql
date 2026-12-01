@@ -1,4 +1,4 @@
--- 002: master data (categories, products, partners, warehouses)
+-- 002: törzsadatok (kategóriák, termékek, partnerek, raktárak)
 CREATE TABLE categories (
     id           BIGSERIAL PRIMARY KEY,
     name         TEXT        NOT NULL,

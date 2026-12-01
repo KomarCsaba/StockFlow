@@ -9,8 +9,9 @@ export interface RankedRow {
 }
 
 /**
- * A ranked list with a proportional bar under each label: a top-N bar chart
- * in plain HTML, so every value is readable text and nothing hides behind hover.
+ * Rangsorolt lista, minden felirat alatt arányos sávval: egyszerű HTML-ben
+ * megvalósított top-N oszlopdiagram, így minden érték olvasható szövegként
+ * jelenik meg, és semmi sem rejtőzik a hover mögött.
  */
 export function RankedBars({ rows, empty = "Nincs adat a kiválasztott időszakban." }: { rows: RankedRow[]; empty?: string }) {
   if (rows.length === 0) {

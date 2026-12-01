@@ -6,8 +6,9 @@ import { useEffect } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/lib/auth";
 
-// UX-only guard: the Perl API enforces authentication and roles on every
-// request, this just avoids rendering an empty shell for signed-out users.
+// Csak felhasználói élményt szolgáló védelem: a hitelesítést és a jogosultságokat
+// a Perl API minden kérésnél kikényszeríti, ez csak azt előzi meg, hogy kijelentkezett
+// felhasználó üres felületet lásson.
 export function AuthGuard({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const router = useRouter();

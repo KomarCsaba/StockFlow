@@ -1,3 +1,5 @@
+# Partner API (vevők és szállítók): jogosultságok, keresés, validálás
+# (pl. adószám), archiválási és törlési szabályok.
 use Test2::V0;
 use experimental qw(signatures);
 use Mojo::File qw(curfile);
@@ -91,7 +93,7 @@ subtest 'archive and delete' => sub {
     ->json_is('/error/code' => 'partner_has_open_orders');
   $t->delete_ok("/api/v1/partners/$tech", \%h)->status_is(409)->json_is('/error/code' => 'partner_in_use');
 
-  my $supplier = $id_of->('Mega Disztribúció Zrt.');    # referenced by receipts only
+  my $supplier = $id_of->('Mega Disztribúció Zrt.');    # csak bevételezések hivatkoznak rá
   $t->delete_ok("/api/v1/partners/$supplier", \%h)->status_is(409)->json_is('/error/code' => 'partner_in_use');
   $t->post_ok("/api/v1/partners/$supplier/archive", \%h)->status_is(200)->json_is('/data/is_archived' => Mojo::JSON::true);
   $t->get_ok('/api/v1/partners?type=supplier')->json_is('/meta/total' => 5, 'archived one hidden; new supplier and Tech (now both) counted');

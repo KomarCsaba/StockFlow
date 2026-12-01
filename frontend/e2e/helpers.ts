@@ -21,9 +21,9 @@ export async function logout(page: Page) {
   await expect(page).toHaveURL(/\/login/);
 }
 
-/** Picks a product in the type-ahead used by the stock and order dialogs. */
+/** Terméket választ a készlet- és rendelésablakokban használt gépelés közbeni keresőben. */
 export async function pickProduct(page: Page, inputId: string, query: string) {
-  await expect(page.getByRole("listbox")).toHaveCount(0); // no Select still closing
+  await expect(page.getByRole("listbox")).toHaveCount(0); // ne legyen még bezáródó Select lista
   await page.locator(`#${inputId}`).fill(query);
   await page.getByRole("option", { name: new RegExp(query, "i") }).first().click();
 }

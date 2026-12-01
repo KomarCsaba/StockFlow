@@ -1,4 +1,4 @@
--- 005: audit log of user and business events
+-- 005: a felhasználói és üzleti események audit naplója
 CREATE TABLE audit_events (
     id           BIGSERIAL PRIMARY KEY,
     user_id      BIGINT      REFERENCES users (id) ON DELETE SET NULL,

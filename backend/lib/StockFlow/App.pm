@@ -9,8 +9,11 @@ use StockFlow::Repository::AuditRepository;
 use StockFlow::Repository::CategoryRepository;
 use StockFlow::Repository::PartnerRepository;
 use StockFlow::Repository::ProductRepository;
+use StockFlow::Repository::StockRepository;
+use StockFlow::Repository::WarehouseRepository;
 use StockFlow::Repository::UserRepository;
 use StockFlow::Service::AuthService;
+use StockFlow::Service::InventoryService;
 use StockFlow::Service::PartnerService;
 use StockFlow::Service::ProductService;
 
@@ -64,6 +67,12 @@ sub _register_helpers ($self) {
     $auth //= StockFlow::Service::AuthService->new(users => $c->repo->users, audit => $c->repo->audit);
   });
 
+  $self->helper('repo.stock'      => sub ($c) { StockFlow::Repository::StockRepository->new(db => $c->db) });
+  $self->helper('repo.warehouses' => sub ($c) { StockFlow::Repository::WarehouseRepository->new(db => $c->db) });
+  $self->helper('service.inventory' => sub ($c) {
+    StockFlow::Service::InventoryService->new(db => $c->db, stock => $c->repo->stock,
+      warehouses => $c->repo->warehouses, audit => $c->repo->audit);
+  });
   $self->helper('service.products' => sub ($c) {
     StockFlow::Service::ProductService->new(db => $c->db, products => $c->repo->products,
       categories => $c->repo->categories, audit => $c->repo->audit);
@@ -146,6 +155,9 @@ sub _register_routes ($self) {
   $user->get('/products')->to('product#list');
   $user->get('/products/<id:num>')->to('product#show');
   $user->get('/products/<id:num>/movements')->to('product#movements');
+  $user->get('/warehouses')->to('inventory#warehouses');
+  $user->get('/warehouses/<id:num>/stock')->to('inventory#warehouse_stock');
+  $user->get('/stock/movements')->to('inventory#movements');
   $user->get('/partners')->to('partner#list');
   $user->get('/partners/<id:num>')->to('partner#show');
 
@@ -157,6 +169,9 @@ sub _register_routes ($self) {
   $staff->post('/products/<id:num>/archive')->to('product#archive');
   $staff->post('/products/<id:num>/unarchive')->to('product#unarchive');
   $staff->delete('/products/<id:num>')->to('product#remove');
+  $staff->post('/stock/receipts')->to('inventory#receive');
+  $staff->post('/stock/transfers')->to('inventory#transfer');
+  $staff->post('/stock/movements/<id:num>/corrections')->to('inventory#correct');
   $staff->post('/partners')->to('partner#create');
   $staff->patch('/partners/<id:num>')->to('partner#update');
   $staff->post('/partners/<id:num>/archive')->to('partner#archive');

@@ -10,17 +10,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useApi } from "@/hooks/use-api";
 import { formatDateTime, formatHuf, formatQty } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { MovementType, ProductDetail, StockMovement } from "@/types/api";
+import { MOVEMENT_LABELS } from "@/components/inventory/movement-type-badge";
+import type { ProductDetail, StockMovement } from "@/types/api";
 
 import { StockStatusBadge } from "./stock-status-badge";
 
-const MOVEMENT_LABELS: Record<MovementType, string> = {
-  receipt: "Bevételezés",
-  issue: "Kiadás",
-  transfer_out: "Áthelyezés ki",
-  transfer_in: "Áthelyezés be",
-  correction: "Korrekció",
-};
 
 interface Props {
   productId: number | null;

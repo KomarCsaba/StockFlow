@@ -9,6 +9,9 @@ const FIELD_MESSAGES: Record<string, string> = {
   too_large: "Túl nagy érték.",
   not_found: "Nem létezik.",
   taken: "Ez az érték már foglalt.",
+  duplicate: "Ez a termék már szerepel egy másik tételben.",
+  archived: "Archivált termék.",
+  same_as_source: "A célraktár nem egyezhet a forrásraktárral.",
 };
 
 export function fieldErrors(err: unknown): Record<string, string> {
@@ -31,6 +34,9 @@ const CODE_MESSAGES: Record<string, string> = {
   partner_archived: "Archivált partner nem szerkeszthető. Előbb állítsd vissza.",
   partner_has_open_orders: "A partnernek nyitott rendelései vannak, ezért most nem archiválható.",
   partner_in_use: "A partnerhez már tartozik rendelés vagy szállítás, ezért csak archiválható.",
+  insufficient_stock: "Nincs elég szabad készlet.",
+  not_correctable: "Csak bevételezés korrigálható; rendelést és áthelyezést a saját folyamatukban lehet visszafordítani.",
+  correction_exceeds_receipt: "A korrekció nagyobb, mint a bevételezésből még fennmaradó mennyiség.",
   forbidden: "Ehhez a művelethez nincs jogosultságod.",
   unauthorized: "Lejárt a munkamenet. Jelentkezz be újra.",
   validation_failed: "Ellenőrizd a megadott adatokat.",

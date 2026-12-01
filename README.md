@@ -119,7 +119,6 @@ hogy a készletnapló összege raktáranként egyezik az aktuális készlettel.
 | POST    | `/api/v1/products/:id/archive` | staff+ | Archiválás                     |
 | POST    | `/api/v1/products/:id/unarchive` | staff+ | Visszaállítás                |
 | DELETE  | `/api/v1/products/:id` | staff+     | Törlés, csak előzmény nélkül       |
-
 | GET     | `/api/v1/partners`    | viewer+     | Keresés, típus- és állapotszűrés, rendezés |
 | GET     | `/api/v1/partners/:id` | viewer+    | Partner rendelési statisztikával   |
 | POST    | `/api/v1/partners`    | staff+      | Új partner                         |
@@ -127,12 +126,18 @@ hogy a készletnapló összege raktáranként egyezik az aktuális készlettel.
 | POST    | `/api/v1/partners/:id/archive` | staff+ | Archiválás                     |
 | POST    | `/api/v1/partners/:id/unarchive` | staff+ | Visszaállítás                |
 | DELETE  | `/api/v1/partners/:id` | staff+     | Törlés, csak előzmény nélkül       |
+| GET     | `/api/v1/warehouses`  | viewer+     | Raktárak készlet- és értékösszesítővel |
+| GET     | `/api/v1/warehouses/:id/stock` | viewer+ | Egy raktár készlete (fizikai / foglalt / szabad) |
+| GET     | `/api/v1/stock/movements` | viewer+ | Készletnapló: keresés, raktár-, típus- és dátumszűrés |
+| POST    | `/api/v1/stock/receipts` | staff+   | Bevételezés több tétellel, opcionális beszállítóval |
+| POST    | `/api/v1/stock/transfers` | staff+  | Raktárközi áthelyezés több tétellel |
+| POST    | `/api/v1/stock/movements/:id/corrections` | staff+ | Hibás bevételezés korrekciója |
 
 A terméklista paraméterei: `q`, `category_id`, `status` (`active`/`archived`/`all`),
 `stock_status` (`in_stock`/`low`/`out_of_stock`), `sort`, `order`, `page`, `per_page`.
 A rendezhető oszlopok fehérlistán vannak, a keresőszó `LIKE`-helyettesítő karakterei escape-elve.
 
-**Üzleti szabályok (Perlben, `ProductService` és `PartnerService`):**
+**Üzleti szabályok (Perlben, `ProductService`, `PartnerService`, `InventoryService`):**
 
 - Amíg a termékre nem hivatkozik készletmozgás vagy rendelés, törölhető és a cikkszáma is módosítható.
   Utána a cikkszám rögzül, és csak archiválni lehet.
@@ -141,6 +146,16 @@ A rendezhető oszlopok fehérlistán vannak, a keresőszó `LIKE`-helyettesítő
 - **Partnerek:** magyar adószám-formátum ellenőrzése (`12345678-1-12`), egyedi adószám;
   akinek már van vevői rendelése, nem lehet csak beszállító; nyitott rendeléssel nem archiválható;
   rendelés vagy bevételezés után csak archiválható.
+- **Készlet:** egy bevételezés vagy áthelyezés minden tétele egyetlen tranzakcióban fut, vagy
+  mind sikerül, vagy egyik sem. Az érintett `stock_balances` sorokat (termék, raktár) sorrendben
+  `SELECT … FOR UPDATE`-tel zárolja, így két párhuzamos művelet nem kerülhet holtpontba.
+- Áthelyezni csak a szabad (nem foglalt) készletet lehet; hiánynál a válasz tételenként megmondja,
+  mennyi a kért és a szabad mennyiség. Az áthelyezés két lába közös `transfer_group` azonosítót kap.
+- A készletnapló csak bővíthető (adatbázis-trigger tiltja a módosítást és törlést). Hibás
+  bevételezést korrekciós tétel javít, ami hivatkozik az eredetire, és nem lehet nagyobb a még
+  korrigálható mennyiségnél.
+- A `t/70-inventory.t` valódi párhuzamossági tesztet futtat: két folyamat egyszerre próbál 7–7
+  darabot áthelyezni 10 szabadból; pontosan az egyik sikerül, 3 darab marad.
 - Minden írás `SELECT … FOR UPDATE` zárolással, tranzakcióban fut, és auditnaplóba kerül
   (módosításnál a régi és az új értékkel).
 
@@ -193,7 +208,7 @@ stockflow/
 - [x] Projektalapok: monorepo, Perl API-váz, SQL-séma, seed, Next.js shell, CI
 - [x] Termékek: CRUD, archiválás, kereshető és rendezhető táblázat, modális űrlap, részletek panel
 - [x] Partnerek: vevők és beszállítók CRUD, keresés, rendelési statisztika, archiválás
-- [ ] Raktárkezelés: bevételezés, raktárközi áthelyezés, mozgásnapló
+- [x] Raktárkezelés: bevételezés, raktárközi áthelyezés, mozgásnapló, korrekció
 - [ ] Rendeléskezelés: állapotgép, készletfoglalás `SELECT … FOR UPDATE` zárolással
 - [ ] Dashboard és tesztek: KPI-k, értékesítési grafikon, kimutatások, párhuzamossági teszt
 

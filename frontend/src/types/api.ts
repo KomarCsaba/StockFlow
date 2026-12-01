@@ -131,3 +131,49 @@ export interface PartnerDetail extends Partner {
   recent_orders: PartnerOrderSummary[];
   has_history: boolean;
 }
+
+export interface Warehouse {
+  id: number;
+  code: string;
+  name: string;
+  city: string;
+  is_active: boolean;
+  product_count: number;
+  quantity_on_hand: number;
+  quantity_reserved: number;
+  stock_value: string;
+}
+
+export interface WarehouseStockRow {
+  product_id: number;
+  sku: string;
+  name: string;
+  unit: string;
+  reorder_level: number;
+  purchase_price: string;
+  quantity_on_hand: number;
+  quantity_reserved: number;
+  quantity_available: number;
+}
+
+export interface JournalEntry {
+  id: number;
+  product_id: number;
+  sku: string;
+  product_name: string;
+  warehouse_id: number;
+  warehouse_code: string;
+  warehouse_name: string;
+  movement_type: MovementType;
+  quantity: number;
+  reason: string;
+  reference_type: string | null;
+  reference_id: number | null;
+  transfer_group: string | null;
+  corrects_movement_id: number | null;
+  created_at: string;
+  created_by_name: string;
+  partner_name: string | null;
+  order_number: string | null;
+  corrected_quantity: number;
+}

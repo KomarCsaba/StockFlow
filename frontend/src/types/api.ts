@@ -177,3 +177,60 @@ export interface JournalEntry {
   order_number: string | null;
   corrected_quantity: number;
 }
+
+export type OrderAction = "update" | "confirm" | "start" | "fulfil" | "cancel" | "delete";
+
+export interface Order {
+  id: number;
+  order_number: string;
+  status: OrderStatus;
+  customer_id: number;
+  customer_name: string;
+  warehouse_id: number;
+  warehouse_code: string;
+  warehouse_name: string;
+  notes: string | null;
+  total_amount: string;
+  item_count: number;
+  created_by_name: string;
+  confirmed_at: string | null;
+  fulfilled_at: string | null;
+  cancelled_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface OrderItem {
+  id: number;
+  product_id: number;
+  sku: string;
+  product_name: string;
+  unit: string;
+  product_archived: boolean;
+  quantity: number;
+  unit_price: string;
+  line_total: string;
+  /** Current stock of the order's warehouse, for every order. */
+  quantity_on_hand: number;
+  quantity_reserved: number;
+  /** This line's active reservation, while the order holds one. */
+  reserved_for_order: number | null;
+}
+
+export interface OrderEvent {
+  id: number;
+  event_type: string;
+  payload: Record<string, unknown>;
+  created_at: string;
+  user_name: string | null;
+}
+
+export interface OrderDetail extends Order {
+  items: OrderItem[];
+  events: OrderEvent[];
+  actions: OrderAction[];
+}
+
+export interface OrderList extends Paginated<Order> {
+  meta: Paginated<Order>["meta"] & { status_counts: Record<OrderStatus, number> };
+}

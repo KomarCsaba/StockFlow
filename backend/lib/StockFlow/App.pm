@@ -7,6 +7,7 @@ use StockFlow::Database;
 use StockFlow::Error;
 use StockFlow::Repository::AuditRepository;
 use StockFlow::Repository::CategoryRepository;
+use StockFlow::Repository::OrderRepository;
 use StockFlow::Repository::PartnerRepository;
 use StockFlow::Repository::ProductRepository;
 use StockFlow::Repository::StockRepository;
@@ -14,6 +15,7 @@ use StockFlow::Repository::WarehouseRepository;
 use StockFlow::Repository::UserRepository;
 use StockFlow::Service::AuthService;
 use StockFlow::Service::InventoryService;
+use StockFlow::Service::OrderService;
 use StockFlow::Service::PartnerService;
 use StockFlow::Service::ProductService;
 
@@ -76,6 +78,12 @@ sub _register_helpers ($self) {
   $self->helper('service.products' => sub ($c) {
     StockFlow::Service::ProductService->new(db => $c->db, products => $c->repo->products,
       categories => $c->repo->categories, audit => $c->repo->audit);
+  });
+
+  $self->helper('repo.orders' => sub ($c) { StockFlow::Repository::OrderRepository->new(db => $c->db) });
+  $self->helper('service.orders' => sub ($c) {
+    StockFlow::Service::OrderService->new(db => $c->db, orders => $c->repo->orders,
+      stock => $c->repo->stock, audit => $c->repo->audit);
   });
 
   $self->helper('service.partners' => sub ($c) {
@@ -160,6 +168,8 @@ sub _register_routes ($self) {
   $user->get('/stock/movements')->to('inventory#movements');
   $user->get('/partners')->to('partner#list');
   $user->get('/partners/<id:num>')->to('partner#show');
+  $user->get('/orders')->to('order#list');
+  $user->get('/orders/<id:num>')->to('order#show');
 
   # Staff and admins (write access)
   my $staff = $api->under('/')->to('security#require_role', min_role => 'staff');
@@ -177,6 +187,10 @@ sub _register_routes ($self) {
   $staff->post('/partners/<id:num>/archive')->to('partner#archive');
   $staff->post('/partners/<id:num>/unarchive')->to('partner#unarchive');
   $staff->delete('/partners/<id:num>')->to('partner#remove');
+  $staff->post('/orders')->to('order#create');
+  $staff->patch('/orders/<id:num>')->to('order#update');
+  $staff->post("/orders/<id:num>/$_")->to("order#$_") for qw(confirm start fulfil cancel);
+  $staff->delete('/orders/<id:num>')->to('order#remove');
 
   # Unknown API paths get a JSON 404 instead of an HTML page
   $api->any('/*whatever')->to(cb => sub ($c) {

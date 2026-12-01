@@ -12,6 +12,7 @@ const FIELD_MESSAGES: Record<string, string> = {
   duplicate: "Ez a termék már szerepel egy másik tételben.",
   archived: "Archivált termék.",
   same_as_source: "A célraktár nem egyezhet a forrásraktárral.",
+  not_customer: "Ez a partner csak beszállító, rendelést nem adhat le.",
 };
 
 export function fieldErrors(err: unknown): Record<string, string> {
@@ -37,6 +38,9 @@ const CODE_MESSAGES: Record<string, string> = {
   insufficient_stock: "Nincs elég szabad készlet.",
   not_correctable: "Csak bevételezés korrigálható; rendelést és áthelyezést a saját folyamatukban lehet visszafordítani.",
   correction_exceeds_receipt: "A korrekció nagyobb, mint a bevételezésből még fennmaradó mennyiség.",
+  invalid_transition: "A rendelés közben más állapotba került. Frissítsd az oldalt.",
+  order_empty: "Tétel nélküli rendelés nem igazolható vissza.",
+  order_not_reserved: "A rendeléshez nem tartozik aktív készletfoglalás.",
   forbidden: "Ehhez a művelethez nincs jogosultságod.",
   unauthorized: "Lejárt a munkamenet. Jelentkezz be újra.",
   validation_failed: "Ellenőrizd a megadott adatokat.",

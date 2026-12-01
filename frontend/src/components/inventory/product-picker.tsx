@@ -13,6 +13,7 @@ export interface PickedProduct {
   sku: string;
   name: string;
   unit: string;
+  sale_price: string;
 }
 
 /** Type-ahead product search (active products only), keyboard friendly. */
@@ -36,7 +37,7 @@ export function ProductPicker({
   const items = open && q ? (results.data?.data ?? []) : [];
 
   function pick(p: Product) {
-    onChange({ id: p.id, sku: p.sku, name: p.name, unit: p.unit });
+    onChange({ id: p.id, sku: p.sku, name: p.name, unit: p.unit, sale_price: p.sale_price });
     setText("");
     setOpen(false);
   }

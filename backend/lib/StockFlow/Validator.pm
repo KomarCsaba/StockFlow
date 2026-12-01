@@ -58,7 +58,7 @@ sub validate ($input, $spec, %opt) {
   }
 
   if (%errors) { StockFlow::Error->validation(\%errors) }
-  if ($opt{partial} && !%clean) {
+  if ($opt{partial} && !%clean && !$opt{allow_empty}) {
     StockFlow::Error->validation({_body => 'no_fields'}, 'Nothing to update');
   }
   return \%clean;

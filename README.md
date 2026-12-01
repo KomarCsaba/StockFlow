@@ -132,12 +132,21 @@ hogy a készletnapló összege raktáranként egyezik az aktuális készlettel.
 | POST    | `/api/v1/stock/receipts` | staff+   | Bevételezés több tétellel, opcionális beszállítóval |
 | POST    | `/api/v1/stock/transfers` | staff+  | Raktárközi áthelyezés több tétellel |
 | POST    | `/api/v1/stock/movements/:id/corrections` | staff+ | Hibás bevételezés korrekciója |
+| GET     | `/api/v1/orders`      | viewer+     | Keresés, állapot- és raktárszűrés, állapotonkénti darabszám |
+| GET     | `/api/v1/orders/:id`  | viewer+     | Rendelés tételekkel, foglalásokkal, előzményekkel és a megengedett műveletekkel |
+| POST    | `/api/v1/orders`      | staff+      | Új rendelés (piszkozat) |
+| PATCH   | `/api/v1/orders/:id`  | staff+      | Piszkozat módosítása (a tételeket egyben cseréli) |
+| POST    | `/api/v1/orders/:id/confirm` | staff+ | Visszaigazolás: készletfoglalás minden tételre |
+| POST    | `/api/v1/orders/:id/start` | staff+ | Komissiózás indítása |
+| POST    | `/api/v1/orders/:id/fulfil` | staff+ | Teljesítés: a lefoglalt készlet kiadása |
+| POST    | `/api/v1/orders/:id/cancel` | staff+ | Visszavonás, a foglalások felszabadítása |
+| DELETE  | `/api/v1/orders/:id`  | staff+      | Piszkozat törlése |
 
 A terméklista paraméterei: `q`, `category_id`, `status` (`active`/`archived`/`all`),
 `stock_status` (`in_stock`/`low`/`out_of_stock`), `sort`, `order`, `page`, `per_page`.
 A rendezhető oszlopok fehérlistán vannak, a keresőszó `LIKE`-helyettesítő karakterei escape-elve.
 
-**Üzleti szabályok (Perlben, `ProductService`, `PartnerService`, `InventoryService`):**
+**Üzleti szabályok (Perlben, `ProductService`, `PartnerService`, `InventoryService`, `OrderService`):**
 
 - Amíg a termékre nem hivatkozik készletmozgás vagy rendelés, törölhető és a cikkszáma is módosítható.
   Utána a cikkszám rögzül, és csak archiválni lehet.
@@ -156,6 +165,19 @@ A rendezhető oszlopok fehérlistán vannak, a keresőszó `LIKE`-helyettesítő
   korrigálható mennyiségnél.
 - A `t/70-inventory.t` valódi párhuzamossági tesztet futtat: két folyamat egyszerre próbál 7–7
   darabot áthelyezni 10 szabadból; pontosan az egyik sikerül, 3 darab marad.
+- **Rendelések:** `piszkozat → visszaigazolt → (teljesítés alatt) → teljesített`, visszavonni a
+  teljesítésig lehet. Csak a piszkozat szerkeszthető és törölhető; nem engedett átmenetre 409
+  `invalid_transition` a válasz. A végösszeget az adatbázis számolja a tételekből.
+- Visszaigazoláskor a rendelés raktárában minden tétel szabad készletét lefoglalja, egyben vagy
+  egyáltalán nem. Teljesítéskor a foglalás `consumed` lesz, a készlet csökken, és tételenként egy
+  kiadás kerül a naplóba; visszavonáskor a foglalás `released`, a készlet nem mozdul.
+- Zárolási sorrend minden műveletben: előbb a rendelés sora, aztán a készletsorok
+  (termék, raktár) sorrendben. Így egy rendelést pontosan egyszer lehet teljesíteni vagy
+  visszavonni, és két rendelés nem foglalhatja le ugyanazt a készletet.
+- A `t/80-orders.t` három valódi párhuzamossági tesztet futtat külön folyamatokban: két
+  visszaigazolás 7–7 darabra 10 szabadból (az egyik `insufficient_stock`), kétszeri egyidejű
+  teljesítés (egy kiadás lesz), valamint egyidejű teljesítés és visszavonás (pontosan az egyik nyer).
+  Ha a `FOR UPDATE` zárolást kivesszük, ezek a tesztek elbuknak.
 - Minden írás `SELECT … FOR UPDATE` zárolással, tranzakcióban fut, és auditnaplóba kerül
   (módosításnál a régi és az új értékkel).
 
@@ -209,8 +231,8 @@ stockflow/
 - [x] Termékek: CRUD, archiválás, kereshető és rendezhető táblázat, modális űrlap, részletek panel
 - [x] Partnerek: vevők és beszállítók CRUD, keresés, rendelési statisztika, archiválás
 - [x] Raktárkezelés: bevételezés, raktárközi áthelyezés, mozgásnapló, korrekció
-- [ ] Rendeléskezelés: állapotgép, készletfoglalás `SELECT … FOR UPDATE` zárolással
-- [ ] Dashboard és tesztek: KPI-k, értékesítési grafikon, kimutatások, párhuzamossági teszt
+- [x] Rendeléskezelés: állapotgép, készletfoglalás `SELECT … FOR UPDATE` zárolással, párhuzamossági tesztek
+- [ ] Dashboard és kimutatások: KPI-k, értékesítési grafikon, alacsony készlet
 
 **V2 – Haladó funkciók:** szerepkörök finomítása, részletes audit, CSV import/export,
 beszállítói rendelések, összetettebb SQL-kimutatások.

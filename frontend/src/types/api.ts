@@ -92,3 +92,42 @@ export interface StockMovement {
   created_by_name: string;
   order_number: string | null;
 }
+
+export type PartnerType = "customer" | "supplier" | "both";
+export type OrderStatus = "draft" | "confirmed" | "fulfilling" | "fulfilled" | "cancelled";
+
+export interface Partner {
+  id: number;
+  partner_type: PartnerType;
+  name: string;
+  tax_number: string | null;
+  email: string | null;
+  phone: string | null;
+  contact_name: string | null;
+  postal_code: string | null;
+  city: string | null;
+  address_line: string | null;
+  country_code: string;
+  notes: string | null;
+  is_archived: boolean;
+  created_at: string;
+  updated_at: string;
+  order_count: number;
+  open_order_count: number;
+  revenue: string;
+  last_order_at: string | null;
+}
+
+export interface PartnerOrderSummary {
+  id: number;
+  order_number: string;
+  status: OrderStatus;
+  total_amount: string;
+  created_at: string;
+  warehouse_code: string;
+}
+
+export interface PartnerDetail extends Partner {
+  recent_orders: PartnerOrderSummary[];
+  has_history: boolean;
+}

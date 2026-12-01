@@ -1,11 +1,6 @@
 "use client";
 
 import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  ChevronLeft,
-  ChevronRight,
   MoreHorizontal,
   PackageSearch,
   Plus,
@@ -16,16 +11,10 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialog, type ConfirmOptions } from "@/components/data-table/confirm-dialog";
+import { nextSort, SortableHead, type SortState } from "@/components/data-table/sortable-head";
+import { TablePagination } from "@/components/data-table/table-pagination";
+import { EmptyRow, ErrorRow, SkeletonRows } from "@/components/data-table/table-states";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -36,7 +25,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useApi, useDebounced } from "@/hooks/use-api";
 import { api } from "@/lib/api/client";
@@ -51,10 +39,10 @@ import { ProductFormDialog } from "./product-form-dialog";
 import { StockStatusBadge } from "./stock-status-badge";
 
 type SortKey = "sku" | "name" | "sale_price" | "quantity_available";
-type Confirm = { kind: "archive" | "delete"; product: ProductDetail } | null;
 
 const ALL = "all";
 const PER_PAGE = 20;
+const COLS = 6;
 
 async function loadDetail(id: number) {
   return (await api.get<{ data: ProductDetail }>(`/products/${id}`)).data;
@@ -69,14 +57,14 @@ export function ProductsPage() {
   const [category, setCategory] = useState(ALL);
   const [stockStatus, setStockStatus] = useState(ALL);
   const [status, setStatus] = useState("active");
-  const [sort, setSort] = useState<{ key: SortKey; order: "asc" | "desc" }>({ key: "sku", order: "asc" });
+  const [sort, setSort] = useState<SortState<SortKey>>({ key: "sku", order: "asc" });
   const [page, setPage] = useState(1);
   const [version, setVersion] = useState(0);
 
   const [detailId, setDetailId] = useState<number | null>(null);
   const [editing, setEditing] = useState<ProductDetail | null>(null);
   const [formOpen, setFormOpen] = useState(false);
-  const [confirm, setConfirm] = useState<Confirm>(null);
+  const [confirm, setConfirm] = useState<ConfirmOptions | null>(null);
 
   const debouncedQuery = useDebounced(query.trim());
   const params = new URLSearchParams({
@@ -95,7 +83,6 @@ export function ProductsPage() {
   const categories = useApi<{ data: Category[] }>("/categories");
 
   const total = list.data?.meta.total ?? 0;
-  const pages = Math.max(1, Math.ceil(total / PER_PAGE));
   const filtered = Boolean(debouncedQuery) || category !== ALL || stockStatus !== ALL || status !== "active";
 
   const refresh = () => setVersion((v) => v + 1);
@@ -105,7 +92,7 @@ export function ProductsPage() {
   };
 
   function toggleSort(key: SortKey) {
-    setSort((s) => ({ key, order: s.key === key && s.order === "asc" ? "desc" : "asc" }));
+    setSort((s) => nextSort(s, key));
     setPage(1);
   }
 
@@ -118,43 +105,38 @@ export function ProductsPage() {
     }
   }
 
-  async function openConfirm(kind: "archive" | "delete", id: number) {
-    try {
-      setConfirm({ kind, product: await loadDetail(id) });
-    } catch (err) {
-      toast.error(errorMessage(err));
-    }
-  }
+  const askArchive = (p: Pick<Product, "id" | "sku">) =>
+    setConfirm({
+      title: "Termék archiválása",
+      description: `A(z) ${p.sku} eltűnik az aktív listákból, de a korábbi mozgásai és rendelései megmaradnak. Bármikor visszaállítható.`,
+      action: "Archiválás",
+      onConfirm: () => run(() => api.post(`/products/${p.id}/archive`), `${p.sku} archiválva.`),
+    });
 
-  async function restore(id: number) {
+  const askDelete = (p: ProductDetail) =>
+    setConfirm({
+      title: "Termék végleges törlése",
+      description: `A(z) ${p.sku} még sosem szerepelt készletmozgásban vagy rendelésben, ezért véglegesen törölhető. Ez nem vonható vissza.`,
+      action: "Törlés",
+      destructive: true,
+      onConfirm: () =>
+        run(async () => {
+          await api.delete(`/products/${p.id}`);
+          setDetailId(null);
+        }, `${p.sku} törölve.`),
+    });
+
+  async function run(action: () => Promise<unknown>, success: string) {
     try {
-      await api.post(`/products/${id}/unarchive`);
-      toast.success("Termék visszaállítva.");
+      await action();
+      toast.success(success);
       refresh();
     } catch (err) {
       toast.error(errorMessage(err));
     }
   }
 
-  async function runConfirm() {
-    if (!confirm) return;
-    const { kind, product } = confirm;
-    try {
-      if (kind === "archive") {
-        await api.post(`/products/${product.id}/archive`);
-        toast.success(`${product.sku} archiválva.`);
-      } else {
-        await api.delete(`/products/${product.id}`);
-        toast.success(`${product.sku} törölve.`);
-        setDetailId(null);
-      }
-      refresh();
-    } catch (err) {
-      toast.error(errorMessage(err));
-    } finally {
-      setConfirm(null);
-    }
-  }
+  const restore = (id: number) => run(() => api.post(`/products/${id}/unarchive`), "Termék visszaállítva.");
 
   return (
     <div className="flex flex-col gap-4">
@@ -255,36 +237,16 @@ export function ProductsPage() {
           </TableHeader>
           <TableBody>
             {list.loading && !list.data ? (
-              Array.from({ length: 8 }).map((_, i) => (
-                <TableRow key={i}>
-                  {Array.from({ length: 6 }).map((__, j) => (
-                    <TableCell key={j}>
-                      <Skeleton className="h-5 w-full" />
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))
+              <SkeletonRows cols={COLS} />
             ) : list.error && !list.data ? (
-              <TableRow>
-                <TableCell colSpan={6} className="py-12 text-center">
-                  <p className="text-sm text-destructive">{errorMessage(list.error, "A termékek betöltése nem sikerült.")}</p>
-                  <Button variant="outline" size="sm" className="mt-3" onClick={list.reload}>
-                    Újrapróbálás
-                  </Button>
-                </TableCell>
-              </TableRow>
+              <ErrorRow cols={COLS} message={errorMessage(list.error, "A termékek betöltése nem sikerült.")} onRetry={list.reload} />
             ) : list.data?.data.length === 0 ? (
-              <TableRow className="hover:bg-transparent">
-                <TableCell colSpan={6} className="py-16 text-center">
-                  <PackageSearch className="mx-auto size-8 text-muted-foreground" />
-                  <p className="mt-3 font-medium">{filtered ? "Nincs találat" : "Még nincs termék"}</p>
-                  <p className="mt-1 text-sm whitespace-normal text-muted-foreground">
-                    {filtered
-                      ? "Próbálj más keresőszót, vagy töröld a szűrőket."
-                      : "Hozd létre az első terméket az „Új termék” gombbal."}
-                  </p>
-                </TableCell>
-              </TableRow>
+              <EmptyRow
+                cols={COLS}
+                icon={PackageSearch}
+                title={filtered ? "Nincs találat" : "Még nincs termék"}
+                hint={filtered ? "Próbálj más keresőszót, vagy töröld a szűrőket." : "Hozd létre az első terméket az „Új termék” gombbal."}
+              />
             ) : (
               list.data?.data.map((p) => (
                 <TableRow
@@ -332,7 +294,7 @@ export function ProductsPage() {
                           (p.is_archived ? (
                             <DropdownMenuItem onSelect={() => restore(p.id)}>Visszaállítás</DropdownMenuItem>
                           ) : (
-                            <DropdownMenuItem variant="destructive" onSelect={() => openConfirm("archive", p.id)}>
+                            <DropdownMenuItem variant="destructive" onSelect={() => askArchive(p)}>
                               Archiválás
                             </DropdownMenuItem>
                           ))}
@@ -345,38 +307,7 @@ export function ProductsPage() {
           </TableBody>
         </Table>
 
-        <div className="flex items-center justify-between gap-2 border-t px-4 py-3 text-sm text-muted-foreground">
-          <span aria-live="polite">
-            {total === 0
-              ? "0 termék"
-              : `${(page - 1) * PER_PAGE + 1}–${Math.min(page * PER_PAGE, total)} / ${total} termék`}
-          </span>
-          <div className="flex items-center gap-2">
-            <span className="hidden sm:inline">
-              {page}. oldal / {pages}
-            </span>
-            <Button
-              variant="outline"
-              size="icon"
-              className="size-8"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => p - 1)}
-              aria-label="Előző oldal"
-            >
-              <ChevronLeft />
-            </Button>
-            <Button
-              variant="outline"
-              size="icon"
-              className="size-8"
-              disabled={page >= pages}
-              onClick={() => setPage((p) => p + 1)}
-              aria-label="Következő oldal"
-            >
-              <ChevronRight />
-            </Button>
-          </div>
-        </div>
+        <TablePagination page={page} perPage={PER_PAGE} total={total} noun="termék" onPage={setPage} />
       </Card>
 
       <ProductDetailSheet
@@ -388,9 +319,9 @@ export function ProductsPage() {
           setEditing(p);
           setFormOpen(true);
         }}
-        onArchive={(p) => setConfirm({ kind: "archive", product: p })}
+        onArchive={askArchive}
         onRestore={(p) => restore(p.id)}
-        onDelete={(p) => setConfirm({ kind: "delete", product: p })}
+        onDelete={askDelete}
       />
 
       <ProductFormDialog
@@ -405,64 +336,7 @@ export function ProductsPage() {
         }}
       />
 
-      <AlertDialog open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {confirm?.kind === "delete" ? "Termék végleges törlése" : "Termék archiválása"}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {confirm?.kind === "delete"
-                ? `A(z) ${confirm.product.sku} még sosem szerepelt készletmozgásban vagy rendelésben, ezért véglegesen törölhető. Ez nem vonható vissza.`
-                : `A(z) ${confirm?.product.sku} eltűnik az aktív listákból, de a korábbi mozgásai és rendelései megmaradnak. Bármikor visszaállítható.`}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Mégse</AlertDialogCancel>
-            <AlertDialogAction
-              className={cn(confirm?.kind === "delete" && "bg-destructive text-white hover:bg-destructive/90")}
-              onClick={runConfirm}
-            >
-              {confirm?.kind === "delete" ? "Törlés" : "Archiválás"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog options={confirm} onClose={() => setConfirm(null)} />
     </div>
-  );
-}
-
-function SortableHead({
-  label,
-  sortKey,
-  sort,
-  onSort,
-  align,
-}: {
-  label: string;
-  sortKey: SortKey;
-  sort: { key: SortKey; order: "asc" | "desc" };
-  onSort: (key: SortKey) => void;
-  align?: "right";
-}) {
-  const active = sort.key === sortKey;
-  const Icon = !active ? ArrowUpDown : sort.order === "asc" ? ArrowUp : ArrowDown;
-  return (
-    <TableHead
-      aria-sort={active ? (sort.order === "asc" ? "ascending" : "descending") : "none"}
-      className={cn(align === "right" && "text-right")}
-    >
-      <button
-        type="button"
-        onClick={() => onSort(sortKey)}
-        className={cn(
-          "inline-flex items-center gap-1 rounded-sm outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50",
-          active && "text-foreground",
-        )}
-      >
-        {label}
-        <Icon className="size-3.5" />
-      </button>
-    </TableHead>
   );
 }

@@ -120,16 +120,27 @@ hogy a készletnapló összege raktáranként egyezik az aktuális készlettel.
 | POST    | `/api/v1/products/:id/unarchive` | staff+ | Visszaállítás                |
 | DELETE  | `/api/v1/products/:id` | staff+     | Törlés, csak előzmény nélkül       |
 
+| GET     | `/api/v1/partners`    | viewer+     | Keresés, típus- és állapotszűrés, rendezés |
+| GET     | `/api/v1/partners/:id` | viewer+    | Partner rendelési statisztikával   |
+| POST    | `/api/v1/partners`    | staff+      | Új partner                         |
+| PATCH   | `/api/v1/partners/:id` | staff+     | Partner módosítása                 |
+| POST    | `/api/v1/partners/:id/archive` | staff+ | Archiválás                     |
+| POST    | `/api/v1/partners/:id/unarchive` | staff+ | Visszaállítás                |
+| DELETE  | `/api/v1/partners/:id` | staff+     | Törlés, csak előzmény nélkül       |
+
 A terméklista paraméterei: `q`, `category_id`, `status` (`active`/`archived`/`all`),
 `stock_status` (`in_stock`/`low`/`out_of_stock`), `sort`, `order`, `page`, `per_page`.
 A rendezhető oszlopok fehérlistán vannak, a keresőszó `LIKE`-helyettesítő karakterei escape-elve.
 
-**Termékszabályok (Perlben, `ProductService`):**
+**Üzleti szabályok (Perlben, `ProductService` és `PartnerService`):**
 
 - Amíg a termékre nem hivatkozik készletmozgás vagy rendelés, törölhető és a cikkszáma is módosítható.
   Utána a cikkszám rögzül, és csak archiválni lehet.
 - Nyitott (piszkozat, visszaigazolt, teljesítés alatti) rendelésen szereplő termék nem archiválható.
 - Archivált termék nem szerkeszthető, előbb vissza kell állítani.
+- **Partnerek:** magyar adószám-formátum ellenőrzése (`12345678-1-12`), egyedi adószám;
+  akinek már van vevői rendelése, nem lehet csak beszállító; nyitott rendeléssel nem archiválható;
+  rendelés vagy bevételezés után csak archiválható.
 - Minden írás `SELECT … FOR UPDATE` zárolással, tranzakcióban fut, és auditnaplóba kerül
   (módosításnál a régi és az új értékkel).
 
@@ -181,7 +192,7 @@ stockflow/
 
 - [x] Projektalapok: monorepo, Perl API-váz, SQL-séma, seed, Next.js shell, CI
 - [x] Termékek: CRUD, archiválás, kereshető és rendezhető táblázat, modális űrlap, részletek panel
-- [ ] Partnerek: vevők és beszállítók CRUD, keresés, archiválás
+- [x] Partnerek: vevők és beszállítók CRUD, keresés, rendelési statisztika, archiválás
 - [ ] Raktárkezelés: bevételezés, raktárközi áthelyezés, mozgásnapló
 - [ ] Rendeléskezelés: állapotgép, készletfoglalás `SELECT … FOR UPDATE` zárolással
 - [ ] Dashboard és tesztek: KPI-k, értékesítési grafikon, kimutatások, párhuzamossági teszt

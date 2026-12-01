@@ -7,9 +7,11 @@ use StockFlow::Database;
 use StockFlow::Error;
 use StockFlow::Repository::AuditRepository;
 use StockFlow::Repository::CategoryRepository;
+use StockFlow::Repository::PartnerRepository;
 use StockFlow::Repository::ProductRepository;
 use StockFlow::Repository::UserRepository;
 use StockFlow::Service::AuthService;
+use StockFlow::Service::PartnerService;
 use StockFlow::Service::ProductService;
 
 our $VERSION = '0.1.0';
@@ -54,6 +56,7 @@ sub _register_helpers ($self) {
   $self->helper('repo.users' => sub ($c) { StockFlow::Repository::UserRepository->new(db => $c->db) });
   $self->helper('repo.audit' => sub ($c) { StockFlow::Repository::AuditRepository->new(db => $c->db) });
   $self->helper('repo.categories' => sub ($c) { StockFlow::Repository::CategoryRepository->new(db => $c->db) });
+  $self->helper('repo.partners'   => sub ($c) { StockFlow::Repository::PartnerRepository->new(db => $c->db) });
   $self->helper('repo.products'   => sub ($c) { StockFlow::Repository::ProductRepository->new(db => $c->db) });
 
   my $auth;
@@ -64,6 +67,10 @@ sub _register_helpers ($self) {
   $self->helper('service.products' => sub ($c) {
     StockFlow::Service::ProductService->new(db => $c->db, products => $c->repo->products,
       categories => $c->repo->categories, audit => $c->repo->audit);
+  });
+
+  $self->helper('service.partners' => sub ($c) {
+    StockFlow::Service::PartnerService->new(db => $c->db, partners => $c->repo->partners, audit => $c->repo->audit);
   });
 
   # Who is acting, for the audit trail; services never see the request.
@@ -139,6 +146,8 @@ sub _register_routes ($self) {
   $user->get('/products')->to('product#list');
   $user->get('/products/<id:num>')->to('product#show');
   $user->get('/products/<id:num>/movements')->to('product#movements');
+  $user->get('/partners')->to('partner#list');
+  $user->get('/partners/<id:num>')->to('partner#show');
 
   # Staff and admins (write access)
   my $staff = $api->under('/')->to('security#require_role', min_role => 'staff');
@@ -148,6 +157,11 @@ sub _register_routes ($self) {
   $staff->post('/products/<id:num>/archive')->to('product#archive');
   $staff->post('/products/<id:num>/unarchive')->to('product#unarchive');
   $staff->delete('/products/<id:num>')->to('product#remove');
+  $staff->post('/partners')->to('partner#create');
+  $staff->patch('/partners/<id:num>')->to('partner#update');
+  $staff->post('/partners/<id:num>/archive')->to('partner#archive');
+  $staff->post('/partners/<id:num>/unarchive')->to('partner#unarchive');
+  $staff->delete('/partners/<id:num>')->to('partner#remove');
 
   # Unknown API paths get a JSON 404 instead of an HTML page
   $api->any('/*whatever')->to(cb => sub ($c) {

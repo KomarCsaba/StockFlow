@@ -1,16 +1,15 @@
-import { Package } from "lucide-react";
+import { Suspense } from "react";
 
-import { ComingSoon } from "@/components/layout/coming-soon";
+import { ProductsPage } from "@/components/products/products-page";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export const metadata = { title: "Termékek" };
 
 export default function Page() {
+  // Reads ?q= from the URL (global search), so it renders behind Suspense.
   return (
-    <ComingSoon
-      icon={Package}
-      title="Termékek"
-      description="Kereshető, rendezhető terméklista, modális szerkesztő, kategóriák és archiválás."
-      step="V1 · 2. lépés: Termékek és partnerek"
-    />
+    <Suspense fallback={<Skeleton className="h-96" />}>
+      <ProductsPage />
+    </Suspense>
   );
 }

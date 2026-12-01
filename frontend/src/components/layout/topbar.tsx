@@ -1,7 +1,7 @@
 "use client";
 
-import { Bell, Menu, Search } from "lucide-react";
-import { usePathname } from "next/navigation";
+import { Menu, Search } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { UserMenu } from "./user-menu";
 
 export function Topbar() {
   const pathname = usePathname();
+  const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -52,22 +53,29 @@ export function Topbar() {
       <h1 className="text-lg font-semibold tracking-tight">{titleForPath(pathname)}</h1>
 
       <div className="ml-auto flex items-center gap-1 md:gap-2">
-        <div className="relative hidden md:block">
+        {/* Global search: searches products for now; partners and orders join in later steps. */}
+        <form
+          role="search"
+          className="relative hidden md:block"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const q = searchRef.current?.value.trim();
+            if (q) router.push(`/products?q=${encodeURIComponent(q)}`);
+          }}
+        >
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             ref={searchRef}
             type="search"
-            placeholder="Keresés…"
+            placeholder="Termék keresése…"
             aria-label="Globális keresés"
             className="w-72 pl-8 lg:w-96"
           />
           <kbd className="pointer-events-none absolute top-1/2 right-2 hidden -translate-y-1/2 rounded border bg-muted px-1.5 font-mono text-[10px] text-muted-foreground lg:inline">
             Ctrl K
           </kbd>
-        </div>
-        <Button variant="ghost" size="icon" aria-label="Értesítések">
-          <Bell />
-        </Button>
+        </form>
+        {/* Notifications (e.g. low stock alerts) are hidden until the inventory module ships. */}
         <ThemeToggle />
         <UserMenu />
       </div>

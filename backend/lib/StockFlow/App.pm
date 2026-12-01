@@ -6,8 +6,11 @@ use Scalar::Util qw(blessed);
 use StockFlow::Database;
 use StockFlow::Error;
 use StockFlow::Repository::AuditRepository;
+use StockFlow::Repository::CategoryRepository;
+use StockFlow::Repository::ProductRepository;
 use StockFlow::Repository::UserRepository;
 use StockFlow::Service::AuthService;
+use StockFlow::Service::ProductService;
 
 our $VERSION = '0.1.0';
 
@@ -50,10 +53,23 @@ sub _register_helpers ($self) {
 
   $self->helper('repo.users' => sub ($c) { StockFlow::Repository::UserRepository->new(db => $c->db) });
   $self->helper('repo.audit' => sub ($c) { StockFlow::Repository::AuditRepository->new(db => $c->db) });
+  $self->helper('repo.categories' => sub ($c) { StockFlow::Repository::CategoryRepository->new(db => $c->db) });
+  $self->helper('repo.products'   => sub ($c) { StockFlow::Repository::ProductRepository->new(db => $c->db) });
 
   my $auth;
   $self->helper('service.auth' => sub ($c) {
     $auth //= StockFlow::Service::AuthService->new(users => $c->repo->users, audit => $c->repo->audit);
+  });
+
+  $self->helper('service.products' => sub ($c) {
+    StockFlow::Service::ProductService->new(db => $c->db, products => $c->repo->products,
+      categories => $c->repo->categories, audit => $c->repo->audit);
+  });
+
+  # Who is acting, for the audit trail; services never see the request.
+  $self->helper(actor => sub ($c) {
+    my $user = $c->current_user;
+    return {user_id => $user ? $user->{id} : undef, ip => $c->tx->remote_address};
   });
 
   # Parsed JSON request body; anything but a JSON object is a 400.
@@ -119,9 +135,19 @@ sub _register_routes ($self) {
   # Any signed-in user (read access)
   my $user = $api->under('/')->to('security#require_role', min_role => 'viewer');
   $user->get('/auth/me')->to('auth#me');
+  $user->get('/categories')->to('category#list');
+  $user->get('/products')->to('product#list');
+  $user->get('/products/<id:num>')->to('product#show');
+  $user->get('/products/<id:num>/movements')->to('product#movements');
 
-  # Staff and admins (write access); module routes are added in later steps
+  # Staff and admins (write access)
   my $staff = $api->under('/')->to('security#require_role', min_role => 'staff');
+  $staff->post('/categories')->to('category#create');
+  $staff->post('/products')->to('product#create');
+  $staff->patch('/products/<id:num>')->to('product#update');
+  $staff->post('/products/<id:num>/archive')->to('product#archive');
+  $staff->post('/products/<id:num>/unarchive')->to('product#unarchive');
+  $staff->delete('/products/<id:num>')->to('product#remove');
 
   # Unknown API paths get a JSON 404 instead of an HTML page
   $api->any('/*whatever')->to(cb => sub ($c) {

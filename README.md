@@ -109,6 +109,29 @@ hogy a készletnapló összege raktáranként egyezik az aktuális készlettel.
 | POST    | `/api/v1/auth/login`  | nyilvános   | Belépés (e-mail + jelszó)          |
 | POST    | `/api/v1/auth/logout` | nyilvános   | Kilépés                            |
 | GET     | `/api/v1/auth/me`     | viewer+     | A bejelentkezett felhasználó       |
+| GET     | `/api/v1/categories`  | viewer+     | Kategóriák, aktív termékszámmal    |
+| POST    | `/api/v1/categories`  | staff+      | Új kategória                       |
+| GET     | `/api/v1/products`    | viewer+     | Keresés, szűrés, rendezés, lapozás |
+| GET     | `/api/v1/products/:id` | viewer+    | Termék raktáronkénti készlettel    |
+| GET     | `/api/v1/products/:id/movements` | viewer+ | A termék készletmozgásai     |
+| POST    | `/api/v1/products`    | staff+      | Új termék                          |
+| PATCH   | `/api/v1/products/:id` | staff+     | Termék módosítása (részleges)      |
+| POST    | `/api/v1/products/:id/archive` | staff+ | Archiválás                     |
+| POST    | `/api/v1/products/:id/unarchive` | staff+ | Visszaállítás                |
+| DELETE  | `/api/v1/products/:id` | staff+     | Törlés, csak előzmény nélkül       |
+
+A terméklista paraméterei: `q`, `category_id`, `status` (`active`/`archived`/`all`),
+`stock_status` (`in_stock`/`low`/`out_of_stock`), `sort`, `order`, `page`, `per_page`.
+A rendezhető oszlopok fehérlistán vannak, a keresőszó `LIKE`-helyettesítő karakterei escape-elve.
+
+**Termékszabályok (Perlben, `ProductService`):**
+
+- Amíg a termékre nem hivatkozik készletmozgás vagy rendelés, törölhető és a cikkszáma is módosítható.
+  Utána a cikkszám rögzül, és csak archiválni lehet.
+- Nyitott (piszkozat, visszaigazolt, teljesítés alatti) rendelésen szereplő termék nem archiválható.
+- Archivált termék nem szerkeszthető, előbb vissza kell állítani.
+- Minden írás `SELECT … FOR UPDATE` zárolással, tranzakcióban fut, és auditnaplóba kerül
+  (módosításnál a régi és az új értékkel).
 
 ## Tesztek
 
@@ -157,7 +180,8 @@ stockflow/
 **V1 – Portfolio MVP**
 
 - [x] Projektalapok: monorepo, Perl API-váz, SQL-séma, seed, Next.js shell, CI
-- [ ] Termékek és partnerek: CRUD, archiválás, kereshető táblázatok, űrlapok
+- [x] Termékek: CRUD, archiválás, kereshető és rendezhető táblázat, modális űrlap, részletek panel
+- [ ] Partnerek: vevők és beszállítók CRUD, keresés, archiválás
 - [ ] Raktárkezelés: bevételezés, raktárközi áthelyezés, mozgásnapló
 - [ ] Rendeléskezelés: állapotgép, készletfoglalás `SELECT … FOR UPDATE` zárolással
 - [ ] Dashboard és tesztek: KPI-k, értékesítési grafikon, kimutatások, párhuzamossági teszt

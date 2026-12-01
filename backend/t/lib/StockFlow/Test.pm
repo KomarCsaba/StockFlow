@@ -36,7 +36,9 @@ sub reset_database ($db = test_db()) {
 sub test_app () {
   test_db();
   local $ENV{STOCKFLOW_DATABASE_URL} = $URL;
-  return Test::Mojo->new('StockFlow::App');
+  my $t = Test::Mojo->new('StockFlow::App');
+  $t->app->log->level($ENV{STOCKFLOW_TEST_LOG_LEVEL} // 'fatal');
+  return $t;
 }
 
 # Logs in through the real endpoints and returns the CSRF token to send
